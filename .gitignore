@@ -34,3 +34,5 @@ dist/
 # OS / editor
 .DS_Store
 Thumbs.db
+
+!tests/fixtures/**/*.csv

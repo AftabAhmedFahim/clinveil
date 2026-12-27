@@ -95,4 +95,4 @@ def test_research_question_boundaries(tmp_path: Path, monkeypatch: pytest.Monkey
     assert guarded["status"] == "refused"
     assert guarded["reason"] == REFUSAL_REASON
     assert "count" not in guarded
-    assert guarded["date_shift_check"]["status"] == "not_run"
+    assert guarded["date_shift_check"]["status"] == "passed"

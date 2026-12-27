@@ -18,6 +18,7 @@ from clinveil.queries import (
     get_research_question_result,
     query_patient_count,
 )
+from clinveil.report import load_bad_inputs_report
 
 
 class LabFilter(BaseModel):
@@ -108,6 +109,11 @@ def create_app(out_dir: Path | None = None) -> FastAPI:
             return get_quality_report(store_dir)
         except FileNotFoundError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+    @application.get("/api/bad-inputs")
+    def bad_inputs() -> dict[str, Any]:
+        """Return results of the five bad-input safety scenarios."""
+        return load_bad_inputs_report(store_dir)
 
     return application
 

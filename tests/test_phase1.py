@@ -8,6 +8,8 @@ import pytest
 
 from clinveil.config import (
     FLAG_AFTER_DEATH,
+    FLAG_INVALID_DEATH_DATE,
+    FLAG_INVALID_STOP,
     FLAG_STOP_BEFORE_START,
     FLAG_UNMAPPED_DRUG,
     REASON_DATE_OUT_OF_RANGE,
@@ -84,6 +86,16 @@ def test_normalize_medication_generic_combo_brand_and_unmapped() -> None:
     assert ok is False
     assert ings == ()
 
+    # Any description containing metformin (even inside parens or unseen brands) emits metformin.
+    for tricky in (
+        "Glucophage (Metformin HCl 500mg)",
+        "Jolivette + Metformin",
+        "99999 metformin",
+    ):
+        _, tricky_ings, tricky_ok = normalize_medication(tricky)
+        assert tricky_ok is True
+        assert "metformin" in tricky_ings
+
 
 def test_normalize_observation_conversions_and_rejects() -> None:
     # HbA1c mmol/mol -> %
@@ -134,14 +146,15 @@ def test_pipeline_end_to_end_on_fixtures(tmp_path: Path, monkeypatch: pytest.Mon
     for s in result.stats:
         assert s.rows_read == s.rows_kept + s.rows_rejected + s.rows_removed
 
-    # Patients: 8 read -> 2 kept, 1 dup removed, 5 rejected (incl. death < birth as invalid_date)
+    # Patients: 8 read -> 3 kept (1 invalid_death_date cleared), 1 dup removed, 4 rejected
     ps = stats_by_file["patients.csv"]
-    assert (ps.rows_read, ps.rows_kept, ps.rows_removed, ps.rows_rejected) == (8, 2, 1, 5)
+    assert (ps.rows_read, ps.rows_kept, ps.rows_removed, ps.rows_rejected) == (8, 3, 1, 4)
     assert ps.reasons[REASON_DUPLICATE_ROW] == 1
-    assert ps.reasons[REASON_INVALID_DATE] == 2
+    assert ps.reasons[REASON_INVALID_DATE] == 1
     assert ps.reasons[REASON_MISSING_REQUIRED] == 1
     assert ps.reasons[REASON_DATE_OUT_OF_RANGE] == 1
     assert ps.reasons[REASON_MALFORMED_ROW] == 1
+    assert ps.flags[FLAG_INVALID_DEATH_DATE] == 1
 
     # Conditions: 9 read -> 3 kept (1 stop_before_start cleared, 1 after_death), 1 dup removed, 5 rejected
     cs = stats_by_file["conditions.csv"]
@@ -219,11 +232,21 @@ def test_pipeline_end_to_end_on_fixtures(tmp_path: Path, monkeypatch: pytest.Mon
         ).fetchall()
         assert sbs_report == [("conditions.csv", 1), ("medications.csv", 1)]
 
-        # Check unmapped drug count recorded in run_report
+        # Check unmapped drug count recorded in run_report AND fallback row exists in medication_ingredients
         unmapped = con.execute(
             "SELECT rows_affected FROM run_report WHERE rule = ?", [FLAG_UNMAPPED_DRUG]
         ).fetchone()
         assert unmapped == (1,)
+        fallback_ing = con.execute(
+            "SELECT COUNT(*) FROM medication_ingredients WHERE ingredient = '12345'"
+        ).fetchone()[0]
+        assert fallback_ing == 1
+
+        # Check patient with death_date < birth_date was kept with death_date cleared
+        bad_death_cleared = con.execute(
+            "SELECT COUNT(*) FROM patients WHERE death_date IS NULL"
+        ).fetchone()[0]
+        assert bad_death_cleared == 2
 
         # Ensure NO raw patient values or IDs leaked into ANY table
         raw_forbidden = [
@@ -237,5 +260,68 @@ def test_pipeline_end_to_end_on_fixtures(tmp_path: Path, monkeypatch: pytest.Mon
             blob = "\n".join(str(v) for row in rows for v in row if v is not None)
             for forbidden in raw_forbidden:
                 assert forbidden not in blob, f"Leaked {forbidden!r} in table {table}"
+    finally:
+        con.close()
+
+
+def test_bad_stop_and_bad_deathdate_are_cleared_and_flagged(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Bad STOP or DEATHDATE (unreadable, future, before birth) keeps row with NULL and flags."""
+    monkeypatch.setenv("CLINVEIL_SECRET", "bad-stop-death-secret")
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    (data_dir / "patients.csv").write_text(
+        "\n".join([
+            "Id,BIRTHDATE,DEATHDATE,GENDER",
+            "BD-1,1990-01-01,2026-02-30,F",  # unreadable death
+            "BD-2,1990-01-01,2099-01-01,M",  # future death
+            "BD-3,1990-01-01,1980-01-01,F",  # death before birth
+        ]) + "\n",
+        encoding="utf-8",
+    )
+    (data_dir / "conditions.csv").write_text(
+        "\n".join([
+            "START,STOP,PATIENT,CODE,DESCRIPTION",
+            "2020-01-01,2026-02-30,BD-1,44054006,Diabetes",  # unreadable stop
+            "2020-01-01,2099-01-01,BD-2,44054006,Diabetes",  # future stop
+            "2020-01-01,1985-01-01,BD-3,44054006,Diabetes",  # stop before birth
+        ]) + "\n",
+        encoding="utf-8",
+    )
+    (data_dir / "medications.csv").write_text(
+        "\n".join([
+            "START,STOP,PATIENT,CODE,DESCRIPTION",
+            "2020-01-01T00:00:00Z,bad-date,BD-1,860975,Metformin 500 MG Tablet",
+            "2020-01-01T00:00:00Z,2099-01-01T00:00:00Z,BD-2,860975,Metformin 500 MG Tablet",
+            "2020-01-01T00:00:00Z,1985-01-01T00:00:00Z,BD-3,860975,Metformin 500 MG Tablet",
+        ]) + "\n",
+        encoding="utf-8",
+    )
+    (data_dir / "observations.csv").write_text(
+        "DATE,PATIENT,CODE,DESCRIPTION,VALUE,UNITS,TYPE\n",
+        encoding="utf-8",
+    )
+
+    result = run_pipeline(data_dir=data_dir, out_dir=tmp_path / "out", run_date=FIXED_RUN_DATE)
+    stats = {s.file: s for s in result.stats}
+
+    assert stats["patients.csv"].rows_kept == 3
+    assert stats["patients.csv"].rows_rejected == 0
+    assert stats["patients.csv"].flags[FLAG_INVALID_DEATH_DATE] == 3
+
+    assert stats["conditions.csv"].rows_kept == 3
+    assert stats["conditions.csv"].rows_rejected == 0
+    assert stats["conditions.csv"].flags[FLAG_INVALID_STOP] == 3
+
+    assert stats["medications.csv"].rows_kept == 3
+    assert stats["medications.csv"].rows_rejected == 0
+    assert stats["medications.csv"].flags[FLAG_INVALID_STOP] == 3
+
+    con = duckdb.connect(str(result.db_path), read_only=True)
+    try:
+        assert con.execute("SELECT COUNT(*) FROM patients WHERE death_date IS NOT NULL").fetchone()[0] == 0
+        assert con.execute("SELECT COUNT(*) FROM conditions WHERE stop_date IS NOT NULL").fetchone()[0] == 0
+        assert con.execute("SELECT COUNT(*) FROM medications WHERE stop_date IS NOT NULL").fetchone()[0] == 0
     finally:
         con.close()

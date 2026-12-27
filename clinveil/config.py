@@ -30,4 +30,8 @@ REASON_IMPLAUSIBLE_VALUE = "implausible_value"
 # Non-reject flag codes recorded in run_report.
 FLAG_AFTER_DEATH = "after_death"
 FLAG_STOP_BEFORE_START = "stop_before_start"
+FLAG_INVALID_STOP = "invalid_stop"
+FLAG_INVALID_DEATH_DATE = "invalid_death_date"
 FLAG_UNMAPPED_DRUG = "unmapped_drug"
+FLAG_DATE_SHIFT_ENABLED = "date_shift_enabled"
+FLAG_DATE_SHIFT_MATCHED = "date_shift_matched"

@@ -156,7 +156,7 @@ def test_research_question_and_quality_endpoints_no_rows(
     rq_body = rq.json()
     assert rq_body["status"] == "ok"
     assert rq_body["count"] == 10
-    assert rq_body["date_shift_check"]["status"] == "not_run"
+    assert rq_body["date_shift_check"]["status"] == "passed"
     assert "P_" not in rq.text
 
     qual = client.get("/api/quality")

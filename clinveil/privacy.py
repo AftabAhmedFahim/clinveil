@@ -45,3 +45,15 @@ def pseudonymize(raw_id: str, secret: bytes) -> str:
         return ""
     digest = hmac.new(secret, cleaned.encode("utf-8"), hashlib.sha256).hexdigest()
     return f"{PSEUDONYM_PREFIX}{digest[:PSEUDONYM_HEX_LEN]}"
+
+
+def patient_date_offset(raw_id: str, secret: bytes) -> int:
+    """Return a deterministic per-patient day offset in [-180, +180], never 0.
+
+    Domain-separated from `pseudonymize` using a 'date_shift:' prefix.
+    """
+    message = f"date_shift:{raw_id.strip()}".encode("utf-8")
+    digest = hmac.new(secret, message, hashlib.sha256).digest()
+    bucket = int.from_bytes(digest[:8], "big") % 360  # 0..359
+    offset = bucket - 180  # -180..179
+    return offset if offset < 0 else offset + 1  # -180..-1 or +1..+180

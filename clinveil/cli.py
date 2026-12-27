@@ -7,7 +7,12 @@ from typing import Sequence
 
 from clinveil.config import DEFAULT_OUT_DIR
 from clinveil.queries import get_research_question_result
-from clinveil.report import format_run_summary
+from clinveil.report import (
+    format_bad_inputs_report,
+    format_run_summary,
+    run_bad_inputs,
+    save_bad_inputs_report,
+)
 from clinveil.store import run_pipeline
 
 SERVE_HOST = "127.0.0.1"
@@ -28,7 +33,7 @@ def build_parser() -> argparse.ArgumentParser:
     run_parser.add_argument(
         "--no-shift",
         action="store_true",
-        help="Skip patient date shifting (date shifting is added in Phase 4).",
+        help="Skip patient date shifting (dates on disk will remain unshifted).",
     )
 
     answer_parser = subparsers.add_parser("answer", help="Print the research question answer.")
@@ -49,11 +54,22 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.command == "run":
         try:
-            result = run_pipeline(data_dir=args.data, out_dir=args.out)
+            result = run_pipeline(
+                data_dir=args.data,
+                out_dir=args.out,
+                shift=not args.no_shift,
+            )
         except (FileNotFoundError, ValueError) as exc:
             print(f"Error: {exc}", file=sys.stderr)
             return 1
-        print(format_run_summary(result.stats, result.unmapped_descriptions))
+        print(
+            format_run_summary(
+                result.stats,
+                result.unmapped_descriptions,
+                shifted=result.shifted,
+                date_shift_matched=result.date_shift_matched,
+            )
+        )
         print(f"\nClean store written to: {result.db_path}")
         return 0
 
@@ -68,6 +84,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0
         print(result["reason"], file=sys.stderr)
         return 1
+
+    if args.command == "break":
+        report = run_bad_inputs()
+        report_path = save_bad_inputs_report(report, args.out)
+        print(format_bad_inputs_report(report))
+        print(f"\nReport saved to: {report_path}")
+        return 0 if report["all_passed"] else 1
 
     if args.command == "serve":
         import uvicorn

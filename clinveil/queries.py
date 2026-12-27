@@ -12,6 +12,8 @@ import duckdb
 
 from clinveil.config import (
     DEFAULT_DB_NAME,
+    FLAG_DATE_SHIFT_ENABLED,
+    FLAG_DATE_SHIFT_MATCHED,
     MIN_ALLOWED_COUNT,
     REASON_DUPLICATE_ROW,
 )
@@ -42,6 +44,8 @@ _LAB_OPS: dict[str, str] = {
 _FLAG_RULES: frozenset[str] = frozenset({
     "after_death",
     "stop_before_start",
+    "invalid_stop",
+    "invalid_death_date",
     "unmapped_drug",
 })
 
@@ -109,7 +113,7 @@ def count_research_question(con: duckdb.DuckDBPyConnection) -> int:
     Internal helper only; callers returning results externally MUST pass the
     value through `apply_min_count`.
     """
-    row = con.execute(
+    rows = con.execute(
         _RESEARCH_QUESTION_SQL,
         [
             METFORMIN_INGREDIENT,
@@ -119,8 +123,8 @@ def count_research_question(con: duckdb.DuckDBPyConnection) -> int:
             HBA1C_LOINC,
             HBA1C_THRESHOLD,
         ],
-    ).fetchone()
-    return int(row[0]) if row is not None else 0
+    ).fetchall()
+    return int(rows[0][0]) if rows else 0
 
 
 def get_research_question_result(out_dir: Path) -> dict[str, Any]:
@@ -128,16 +132,40 @@ def get_research_question_result(out_dir: Path) -> dict[str, Any]:
     con = _connect_readonly(out_dir)
     try:
         raw_count = count_research_question(con)
+        shift_rows = dict(
+            con.execute(
+                "SELECT rule, rows_affected FROM run_report WHERE file = 'pipeline'"
+            ).fetchall()
+        )
     finally:
         con.close()
+
+    enabled = shift_rows.get(FLAG_DATE_SHIFT_ENABLED)
+    matched = shift_rows.get(FLAG_DATE_SHIFT_MATCHED)
+    if enabled == 1 and matched == 1:
+        date_shift_check: dict[str, Any] = {
+            "status": "passed",
+            "shifted": True,
+            "answers_match": True,
+        }
+    elif enabled == 0:
+        date_shift_check = {
+            "status": "skipped",
+            "shifted": False,
+            "answers_match": None,
+        }
+    else:
+        date_shift_check = {
+            "status": "not_run",
+            "shifted": False,
+            "answers_match": None,
+        }
+
     guarded = apply_min_count(raw_count)
     return {
         "question": RESEARCH_QUESTION_TEXT,
         **guarded,
-        "date_shift_check": {
-            "status": "not_run",
-            "note": "Date shifting is added in Phase 4.",
-        },
+        "date_shift_check": date_shift_check,
     }
 
 
@@ -252,11 +280,11 @@ def query_patient_count(
 
     con = _connect_readonly(out_dir)
     try:
-        row = con.execute(sql, params).fetchone()
+        rows = con.execute(sql, params).fetchall()
     finally:
         con.close()
 
-    raw_count = int(row[0]) if row is not None else 0
+    raw_count = int(rows[0][0]) if rows else 0
     return apply_min_count(raw_count)
 
 
@@ -282,6 +310,8 @@ def get_quality_report(out_dir: Path) -> dict[str, Any]:
     rules: list[dict[str, Any]] = []
 
     for rule, file_name, affected in rows:
+        if file_name == "pipeline":
+            continue
         count = int(affected)
         entry = per_file.setdefault(
             file_name,

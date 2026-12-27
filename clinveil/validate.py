@@ -9,6 +9,8 @@ from datetime import date
 
 from clinveil.config import (
     FLAG_AFTER_DEATH,
+    FLAG_INVALID_DEATH_DATE,
+    FLAG_INVALID_STOP,
     FLAG_STOP_BEFORE_START,
     REASON_DATE_OUT_OF_RANGE,
     REASON_DUPLICATE_ROW,
@@ -25,17 +27,18 @@ from clinveil.normalize import (
     normalize_observation_value,
     parse_date,
 )
-from clinveil.privacy import pseudonymize
+from clinveil.privacy import patient_date_offset, pseudonymize
 
 RejectionRow = tuple[str, int, str, str | None]
 
 
 @dataclass
 class PatientInfo:
-    """In-memory birth and death dates indexed by pseudonym (never stored raw)."""
+    """In-memory birth, death, and date-shift offset indexed by pseudonym."""
 
     birth_date: date
     death_date: date | None
+    offset_days: int = 0
 
 
 @dataclass
@@ -123,20 +126,13 @@ def validate_patient_row(
         return None
 
     death: date | None = None
+    invalid_death = False
     if raw_death:
-        death = parse_date(raw_death)
-        if death is None:
-            stats.reject(REASON_INVALID_DATE)
-            rejections.append((stats.file, row.row_number, REASON_INVALID_DATE, pid))
-            return None
-        if death < birth:
-            stats.reject(REASON_INVALID_DATE)
-            rejections.append((stats.file, row.row_number, REASON_INVALID_DATE, pid))
-            return None
-        if death > run_date:
-            stats.reject(REASON_DATE_OUT_OF_RANGE)
-            rejections.append((stats.file, row.row_number, REASON_DATE_OUT_OF_RANGE, pid))
-            return None
+        parsed_death = parse_date(raw_death)
+        if parsed_death is None or parsed_death < birth or parsed_death > run_date:
+            invalid_death = True
+        else:
+            death = parsed_death
 
     assert pid is not None
     if pid in known_patients:
@@ -144,7 +140,14 @@ def validate_patient_row(
         rejections.append((stats.file, row.row_number, REASON_DUPLICATE_ROW, pid))
         return None
 
-    known_patients[pid] = PatientInfo(birth_date=birth, death_date=death)
+    if invalid_death:
+        stats.flag(FLAG_INVALID_DEATH_DATE)
+
+    known_patients[pid] = PatientInfo(
+        birth_date=birth,
+        death_date=death,
+        offset_days=patient_date_offset(raw_id, secret),
+    )
     stats.keep()
     return (pid, format_date(birth), format_date(death) if death else None, sex)
 
@@ -154,35 +157,36 @@ def _validate_event_dates(
     raw_stop: str,
     patient: PatientInfo,
     run_date: date,
-) -> tuple[date | None, date | None, str | None, bool, bool]:
+) -> tuple[date | None, date | None, str | None, bool, bool, bool]:
     """Validate START and optional STOP dates against birth, death, and run_date.
 
-    Returns `(start, stop, reject_reason, after_death, stop_before_start)`.
-    When STOP is earlier than START, the row is kept with `stop=None` and flagged.
+    Returns `(start, stop, reject_reason, after_death, stop_before_start, invalid_stop)`.
+    When STOP is unreadable, before birth, after run_date, or earlier than START,
+    the row is kept with `stop=None` and flagged.
     """
     start = parse_date(raw_start)
     if start is None:
-        return None, None, REASON_INVALID_DATE, False, False
+        return None, None, REASON_INVALID_DATE, False, False, False
     if start < patient.birth_date or start > run_date:
-        return None, None, REASON_DATE_OUT_OF_RANGE, False, False
+        return None, None, REASON_DATE_OUT_OF_RANGE, False, False, False
 
     stop: date | None = None
     stop_before_start = False
+    invalid_stop = False
     if raw_stop:
-        stop = parse_date(raw_stop)
-        if stop is None:
-            return None, None, REASON_INVALID_DATE, False, False
-        if stop < patient.birth_date or stop > run_date:
-            return None, None, REASON_DATE_OUT_OF_RANGE, False, False
-        if stop < start:
-            stop = None
+        parsed_stop = parse_date(raw_stop)
+        if parsed_stop is None or parsed_stop < patient.birth_date or parsed_stop > run_date:
+            invalid_stop = True
+        elif parsed_stop < start:
             stop_before_start = True
+        else:
+            stop = parsed_stop
 
     after_death = False
     if patient.death_date is not None:
         if start > patient.death_date or (stop is not None and stop > patient.death_date):
             after_death = True
-    return start, stop, None, after_death, stop_before_start
+    return start, stop, None, after_death, stop_before_start, invalid_stop
 
 
 def validate_condition_row(
@@ -216,7 +220,7 @@ def validate_condition_row(
         rejections.append((stats.file, row.row_number, REASON_UNKNOWN_PATIENT, pid))
         return None
 
-    start, stop, err, after_death, stop_before_start = _validate_event_dates(
+    start, stop, err, after_death, stop_before_start, invalid_stop = _validate_event_dates(
         raw_start, raw_stop, patient, run_date
     )
     if err is not None or start is None:
@@ -224,6 +228,8 @@ def validate_condition_row(
         rejections.append((stats.file, row.row_number, err or REASON_INVALID_DATE, pid))
         return None
 
+    if invalid_stop:
+        stats.flag(FLAG_INVALID_STOP)
     if stop_before_start:
         stats.flag(FLAG_STOP_BEFORE_START)
     if after_death:
@@ -269,7 +275,7 @@ def validate_medication_row(
         rejections.append((stats.file, row.row_number, REASON_UNKNOWN_PATIENT, pid))
         return None
 
-    start, stop, err, after_death, stop_before_start = _validate_event_dates(
+    start, stop, err, after_death, stop_before_start, invalid_stop = _validate_event_dates(
         raw_start, raw_stop, patient, run_date
     )
     if err is not None or start is None:
@@ -280,8 +286,12 @@ def validate_medication_row(
     generic_name, ingredients, mapped_ok = normalize_medication(description)
     if not mapped_ok:
         unmapped_descriptions[description or "<BLANK>"] += 1
-        generic_name = description.lower() if description else "unknown"
+        fallback = description.lower() if description else f"unmapped:{code}"
+        generic_name = fallback
+        ingredients = (fallback,)
 
+    if invalid_stop:
+        stats.flag(FLAG_INVALID_STOP)
     if stop_before_start:
         stats.flag(FLAG_STOP_BEFORE_START)
     if after_death:

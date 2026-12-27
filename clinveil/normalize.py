@@ -169,17 +169,24 @@ def _clean_ingredient(part: str) -> str:
 def normalize_medication(description: str) -> tuple[str, tuple[str, ...], bool]:
     """Map a medication description to `(generic_name, ingredients, mapped_ok)`.
 
-    Combination drugs retain every ingredient so e.g. a metformin combo keeps
-    'metformin' in `medication_ingredients`.
+    Combination drugs retain every ingredient. Any description containing
+    'metformin' (including unseen brands or combinations) always includes
+    'metformin' in `ingredients`.
     """
     raw = description.strip()
     if not raw:
         return "", (), False
 
     lower_raw = raw.lower()
+    has_metformin = "metformin" in lower_raw
+
     for brand_key, ingredients in _BRAND_INGREDIENT_MAP:
         if re.search(rf"\b{re.escape(brand_key)}\b", lower_raw):
-            return " / ".join(ingredients), ingredients, True
+            ings = list(ingredients)
+            if has_metformin and "metformin" not in ings:
+                ings.append("metformin")
+            ings_tuple = tuple(ings)
+            return " / ".join(ings_tuple), ings_tuple, True
 
     stripped = _BRACKET_BRAND_RE.sub(" ", raw)
     stripped = _PAREN_CONTENT_RE.sub(" ", stripped)
@@ -193,6 +200,9 @@ def normalize_medication(description: str) -> tuple[str, tuple[str, ...], bool]:
             if ing not in seen:
                 seen.add(ing)
                 ingredients_list.append(ing)
+
+    if has_metformin and "metformin" not in seen:
+        ingredients_list.append("metformin")
 
     if not ingredients_list:
         return "", (), False

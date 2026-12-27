@@ -66,8 +66,8 @@ Real CSV headers (inspected in Phase 0):
 | Exact repeat of all source columns | Keep one, remove the rest | `duplicate_row` |
 | Blank required field (patient, code, start or date) | Reject | `missing_required` |
 | Blank optional field (for example STOP) | Keep as NULL | - |
-| Impossible or unreadable date | Reject | `invalid_date` |
-| Date before birth or after the run date | Reject | `date_out_of_range` |
+| Impossible or unreadable date | Reject (for `START`/`DATE`/`BIRTHDATE`); if `STOP` is bad, keep row with `stop_date = NULL` and flag; if `DEATHDATE` is bad, keep patient with `death_date = NULL` and flag | `invalid_date` / `invalid_stop` / `invalid_death_date` |
+| Date before birth or after the run date | Reject (for `START`/`DATE`/`BIRTHDATE`); if `STOP` or `DEATHDATE` is out of range, keep row with that column set to `NULL` and flag | `date_out_of_range` / `invalid_stop` / `invalid_death_date` |
 | STOP earlier than START | Keep row, set `stop_date` to NULL, flag in `run_report` (applies to conditions and medications) | `stop_before_start` |
 | Patient not in patients.csv | Reject | `unknown_patient` |
 | Unit that cannot be converted | Reject | `unknown_unit` |
@@ -75,7 +75,7 @@ Real CSV headers (inspected in Phase 0):
 | Record dated after death | Keep and flag in `run_report` | `after_death` |
 
 - **Dates:** output is `YYYY-MM-DD`. For timestamps, use the calendar date as written. Never convert time zones.
-- **Drug names:** map each RxNorm code or description to generic ingredient name(s) by removing dose, form and brand text. Combination drugs keep every ingredient, so a metformin combination is still a metformin row. Report descriptions that could not be mapped.
+- **Drug names:** map each RxNorm code or description to generic ingredient name(s) by removing dose, form and brand text. Combination drugs keep every ingredient, so a metformin combination is still a metformin row. Any description containing `metformin` (including unseen brands or combinations) always produces a `metformin` row in `medication_ingredients`. Unmapped drugs are flagged in `run_report` and still receive a fallback `medication_ingredients` row so nothing is silently missing.
 - **Units:** one canonical unit per LOINC code, with an explicit conversion table. HbA1c is `%`; from mmol/mol: `% = 0.09148 * value + 2.152`. Text results stay as text with no unit.
 
 ## Privacy

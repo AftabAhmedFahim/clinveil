@@ -1,7 +1,7 @@
 """DuckDB clean store schema and pipeline runner.
 
-Raw CSV data is processed strictly in memory; only clean, de-identified rows
-(with HMAC pseudonyms and allowlisted columns) are written to DuckDB.
+Raw CSV data and pre-shift dates are processed strictly in memory.
+When date shifting is enabled (the default), NO original dates touch disk.
 """
 
 from collections import Counter
@@ -12,9 +12,14 @@ from typing import Any
 
 import duckdb
 
-from clinveil.config import DEFAULT_DB_NAME
+from clinveil.config import (
+    DEFAULT_DB_NAME,
+    FLAG_DATE_SHIFT_ENABLED,
+    FLAG_DATE_SHIFT_MATCHED,
+)
 from clinveil.ingest import iter_csv_rows
 from clinveil.privacy import load_or_create_secret
+from clinveil.queries import count_research_question
 from clinveil.report import build_run_report_rows
 from clinveil.validate import (
     FileStats,
@@ -92,6 +97,8 @@ class PipelineResult:
     db_path: Path
     stats: list[FileStats]
     unmapped_descriptions: Counter[str]
+    shifted: bool
+    date_shift_matched: bool | None
 
 
 def _flush_batch(con: duckdb.DuckDBPyConnection, table: str, batch: list[Any]) -> None:
@@ -105,24 +112,101 @@ def _flush_batch(con: duckdb.DuckDBPyConnection, table: str, batch: list[Any]) -
     batch.clear()
 
 
+def apply_date_shift(
+    con: duckdb.DuckDBPyConnection,
+    known_patients: dict[str, PatientInfo],
+) -> None:
+    """Shift all date columns in `con` using each patient's HMAC offset.
+
+    Leaves `age_at_start` untouched so birthday/leap-day crossings cannot alter age.
+    Drops the temporary offset table immediately after shifting.
+    """
+    con.execute("CREATE TEMP TABLE _date_offsets (pid VARCHAR NOT NULL, offset_days INTEGER NOT NULL)")
+    offset_rows = [(pid, info.offset_days) for pid, info in known_patients.items()]
+    if offset_rows:
+        appender = con.appender("_date_offsets")
+        appender.append_rows(offset_rows)
+        appender.flush()
+        del appender
+
+    con.execute(
+        """
+        UPDATE patients
+        SET birth_date = patients.birth_date + o.offset_days,
+            death_date = patients.death_date + o.offset_days
+        FROM _date_offsets o
+        WHERE patients.pid = o.pid
+        """
+    )
+    con.execute(
+        """
+        UPDATE conditions
+        SET start_date = conditions.start_date + o.offset_days,
+            stop_date = conditions.stop_date + o.offset_days
+        FROM _date_offsets o
+        WHERE conditions.pid = o.pid
+        """
+    )
+    con.execute(
+        """
+        UPDATE medications
+        SET start_date = medications.start_date + o.offset_days,
+            stop_date = medications.stop_date + o.offset_days
+        FROM _date_offsets o
+        WHERE medications.pid = o.pid
+        """
+    )
+    con.execute(
+        """
+        UPDATE medication_ingredients
+        SET start_date = medication_ingredients.start_date + o.offset_days
+        FROM _date_offsets o
+        WHERE medication_ingredients.pid = o.pid
+        """
+    )
+    con.execute(
+        """
+        UPDATE observations
+        SET obs_date = observations.obs_date + o.offset_days
+        FROM _date_offsets o
+        WHERE observations.pid = o.pid
+        """
+    )
+    con.execute("DROP TABLE _date_offsets")
+
+
+def _export_memory_to_disk(con: duckdb.DuckDBPyConnection, db_path: Path) -> None:
+    """Atomically write the in-memory DuckDB store to `db_path`."""
+    tmp_db_path = db_path.parent / f"{db_path.name}.tmp"
+    if tmp_db_path.exists():
+        tmp_db_path.unlink()
+    escaped = tmp_db_path.as_posix().replace("'", "''")
+    try:
+        con.execute(f"ATTACH '{escaped}' AS out_db")
+        con.execute("COPY FROM DATABASE memory TO out_db")
+        con.execute("DETACH out_db")
+    except Exception:
+        if tmp_db_path.exists():
+            tmp_db_path.unlink()
+        raise
+    tmp_db_path.replace(db_path)
+
+
 def run_pipeline(
     data_dir: Path,
     out_dir: Path,
     run_date: date | None = None,
+    shift: bool = True,
 ) -> PipelineResult:
-    """Ingest, validate, normalize, pseudonymize, and write clean DuckDB store.
+    """Ingest, validate, normalize, pseudonymize, optionally date-shift, and store.
 
-    Builds the database in a temporary file and atomically replaces the target
-    only after all four CSV files pass accounting checks.
+    All validation, `age_at_start` computation, and pre/post-shift comparison
+    happen in `:memory:` so no original dates touch disk when `shift=True`.
     """
     effective_run_date = run_date or date.today()
     out_dir.mkdir(parents=True, exist_ok=True)
     secret = load_or_create_secret(out_dir)
-
     db_path = out_dir / DEFAULT_DB_NAME
-    tmp_db_path = out_dir / f"{DEFAULT_DB_NAME}.tmp"
-    if tmp_db_path.exists():
-        tmp_db_path.unlink()
 
     known_patients: dict[str, PatientInfo] = {}
     rejections: list[RejectionRow] = []
@@ -133,7 +217,7 @@ def run_pipeline(
     medications_stats = FileStats("medications.csv")
     observations_stats = FileStats("observations.csv")
 
-    con = duckdb.connect(str(tmp_db_path))
+    con = duckdb.connect(":memory:")
     try:
         con.execute(SCHEMA_SQL)
 
@@ -162,7 +246,7 @@ def run_pipeline(
         _flush_batch(con, "conditions", batch)
         conditions_stats.check_totals()
 
-        # 3. Medications + ingredients
+        # 3. Medications + ingredients (age_at_start already computed from original dates)
         ing_batch: list[Any] = []
         for row in iter_csv_rows(data_dir, "medications.csv"):
             result = validate_medication_row(
@@ -198,22 +282,36 @@ def run_pipeline(
         _flush_batch(con, "observations", batch)
         observations_stats.check_totals()
 
-        # 5. Rejection log and run report
+        # 5. Date shifting and pre/post-shift research answer verification (in memory)
+        date_shift_matched: bool | None = None
+        if shift:
+            answer_before = count_research_question(con)
+            apply_date_shift(con, known_patients)
+            answer_after = count_research_question(con)
+            if answer_before != answer_after:
+                raise ValueError(
+                    "Date shift check failed: research answer changed after shifting dates."
+                )
+            date_shift_matched = True
+
+        # 6. Rejection log and run report
         all_stats = [patients_stats, conditions_stats, medications_stats, observations_stats]
         report_rows = build_run_report_rows(all_stats, unmapped_descriptions)
+        report_rows.append((FLAG_DATE_SHIFT_ENABLED, "pipeline", 1 if shift else 0))
+        if date_shift_matched is not None:
+            report_rows.append((FLAG_DATE_SHIFT_MATCHED, "pipeline", 1 if date_shift_matched else 0))
         _flush_batch(con, "rejections", rejections)
         _flush_batch(con, "run_report", report_rows)
-    except Exception:
-        con.close()
-        if tmp_db_path.exists():
-            tmp_db_path.unlink()
-        raise
-    else:
+
+        # 7. Write final clean (and shifted, if enabled) store to disk atomically
+        _export_memory_to_disk(con, db_path)
+    finally:
         con.close()
 
-    tmp_db_path.replace(db_path)
     return PipelineResult(
         db_path=db_path,
         stats=all_stats,
         unmapped_descriptions=unmapped_descriptions,
+        shifted=shift,
+        date_shift_matched=date_shift_matched,
     )
