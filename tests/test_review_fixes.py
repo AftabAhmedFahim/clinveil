@@ -140,6 +140,7 @@ def test_every_normalization_rule_is_counted_and_shown(
             "2019-01-04,P1,72166-2,Smoking,Never smoker,,text",
             "2019-01-05,P1,5778-6,Color,Yellow,{nominal},text",
             "2019-01-05,P1,5778-6,Color,Yellow,{nominal},text",  # duplicate, not counted
+            "2019-01-06,P1,29303009,ECG,made-up recording,,text",
         ],
     )
     out = tmp_path / "out"
@@ -155,12 +156,13 @@ def test_every_normalization_rule_is_counted_and_shown(
         ("medications.csv", "blank_to_null"): 1,
         ("medications.csv", "drug_name"): 1,
         ("observations.csv", "date_format"): 1,
-        ("observations.csv", "blank_to_null"): 1,
+        ("observations.csv", "blank_to_null"): 2,
         ("observations.csv", "unit_converted"): 1,
         ("observations.csv", "unit_renamed"): 1,
         ("observations.csv", "unit_rescaled"): 1,
         ("observations.csv", "unit_relabelled"): 1,
         ("observations.csv", "text_unit_dropped"): 1,
+        ("observations.csv", "waveform_dropped"): 1,
     }
     assert set(expected) == {(f, r) for f, rules in NORMALIZATION_RULES.items() for r in rules}
 
@@ -176,7 +178,10 @@ def test_every_normalization_rule_is_counted_and_shown(
         assert re.search(rf"{re.escape(file)}\s+{rule}\s+{count}\b", printed)
     # Changed rows are kept, so they must not count as rejected or removed.
     observations = next(f for f in quality["files"] if f["file"] == "observations.csv")
-    assert (observations["kept"], observations["rejected"], observations["removed"]) == (6, 0, 1)
+    assert (observations["kept"], observations["rejected"], observations["removed"]) == (7, 0, 1)
+    # The ECG row stays without its recording. Other text results are untouched.
+    texts = _rows(out, "SELECT code, value_text FROM observations WHERE value_num IS NULL ORDER BY code")
+    assert texts == [("29303009", None), ("5778-6", "Yellow"), ("72166-2", "Never smoker")]
 
 
 # --- 3. Bad request values --------------------------------------------------

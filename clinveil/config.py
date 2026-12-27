@@ -61,6 +61,7 @@ CHANGE_DRUG_NAME = "drug_name"
 CHANGE_UNIT_RENAMED = "unit_renamed"
 CHANGE_UNIT_CONVERTED = "unit_converted"
 CHANGE_TEXT_UNIT_DROPPED = "text_unit_dropped"
+CHANGE_WAVEFORM_DROPPED = "waveform_dropped"
 
 # Normalization rules that apply to each file. All are reported, even when 0 rows changed.
 NORMALIZATION_RULES: dict[str, tuple[str, ...]] = {
@@ -75,6 +76,7 @@ NORMALIZATION_RULES: dict[str, tuple[str, ...]] = {
         FLAG_UNIT_RELABELLED,
         FLAG_UNIT_RESCALED,
         CHANGE_TEXT_UNIT_DROPPED,
+        CHANGE_WAVEFORM_DROPPED,
     ),
 }
 
@@ -104,4 +106,5 @@ RULE_NOTES: dict[str, str] = {
     CHANGE_UNIT_RENAMED: "equivalent unit label, number kept",
     CHANGE_UNIT_CONVERTED: "number converted to the lab's expected unit",
     CHANGE_TEXT_UNIT_DROPPED: "unit removed from a text result",
+    CHANGE_WAVEFORM_DROPPED: "ECG recording not stored, row kept",
 }

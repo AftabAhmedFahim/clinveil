@@ -11,7 +11,7 @@ CSVs -> ingest (text, BLAKE2b dedup) -> validate -> normalize -> privacy (HMAC +
      -> DuckDB (:memory: -> build/clinveil.duckdb) -> FastAPI (127.0.0.1) -> React UI
 ```
 
-`clinveil/` has one module per job. FastAPI also serves the built React dashboard (Overview, Query, Data quality, Safety), with no CDNs or patient-level endpoints.
+`clinveil/` has one module per job. FastAPI also serves the built React dashboard (Overview, Query, Data quality, Safety), which uses no CDNs. No endpoint is patient-level.
 
 **Correctness:** Every file verifies `read = kept + rejected + removed`: `1,891,032` = `1,889,783` + `0` + `1,249` duplicate observations. Every rule reports the rows it changed. A bad `STOP` or `DEATHDATE` clears that field and keeps the row. Timestamps keep their written calendar date. Combination drugs keep every ingredient. Each known lab has one expected unit; others are renamed, converted or rejected. Two unit labels contradict their numbers, in `12,773` rows each: globulin of 2.0-3.5 `g/L` is read as `g/dL`, and total protein of 60-80 `g/dL` is read as `g/L` and divided by 10. This is our inference, so those rows are flagged. Shifting can move a leap day across a birthday, so age is computed before shifting.
 

@@ -10,6 +10,7 @@ from clinveil.config import (
     CHANGE_TEXT_UNIT_DROPPED,
     CHANGE_UNIT_CONVERTED,
     CHANGE_UNIT_RENAMED,
+    CHANGE_WAVEFORM_DROPPED,
     FLAG_TYPE_INFERRED,
     FLAG_UNIT_RELABELLED,
     FLAG_UNIT_RESCALED,
@@ -29,6 +30,7 @@ from clinveil.reference import (
     TOTAL_PROTEIN_LOINC,
     TOTAL_PROTEIN_RESCALE_FROM,
     UNIT_CONVERSIONS,
+    WAVEFORM_CODES,
 )
 
 MAX_DRUG_NAME_LENGTH = 100  # same limit as the query API
@@ -245,7 +247,7 @@ def normalize_observation_value(
     """Normalize an observation value and unit.
 
     A blank TYPE is treated as numeric when VALUE is a number. Any other type
-    label is stored as text, without a unit.
+    label is stored as text, without a unit. ECG recordings are not stored.
     """
     obs_type = raw_type.strip().lower()
     val_text = raw_value.strip()
@@ -260,6 +262,9 @@ def normalize_observation_value(
     if obs_type != "numeric":
         if unit_text:
             rules.append(CHANGE_TEXT_UNIT_DROPPED)
+        if val_text and code in WAVEFORM_CODES:
+            rules.append(CHANGE_WAVEFORM_DROPPED)
+            val_text = ""
         return ObservationResult(None, val_text or None, None, None, tuple(rules))
 
     if not val_text:

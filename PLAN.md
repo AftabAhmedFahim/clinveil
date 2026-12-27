@@ -38,33 +38,22 @@ Finalists explain the code, answer a new research question and make a small chan
 ## Checklist
 
 ### Required
-- [ ] One command runs the pipeline on any folder with the same layout
-- [ ] Every rejected or removed row is recorded with a reason
-- [ ] One date format, generic drug names, one unit per lab test
-- [ ] Repeated rows, blank values and unknown patients handled, with row counts per rule
-- [ ] Names, addresses and all ID numbers replaced or dropped
-- [ ] Count queries by diagnosis, lab value and drug; counts under 10 refused
-- [ ] Written explanation of the multiple-query (differencing) risk
-- [ ] At least three bad inputs, with the pipeline's response shown
-- [ ] Setup instructions, demo, one-page design, AI log
-- [ ] No data and no secrets in git
-- [ ] GitHub repo is public before submitting
+- [x] One command runs the pipeline on any folder with the same layout
+- [x] Every rejected or removed row is recorded with a reason
+- [x] One date format, generic drug names, one unit per lab test
+- [x] Repeated rows, blank values and unknown patients handled, with row counts per rule
+- [x] Names, addresses and all ID numbers replaced or dropped
+- [x] Count queries by diagnosis, lab value and drug; counts under 10 refused
+- [x] Written explanation of the multiple-query (differencing) risk
+- [x] At least three bad inputs, with the pipeline's response shown
+- [x] Setup instructions, one-page design, AI log
+- [ ] Demo
+- [x] No data and no secrets in git
+- [x] GitHub repo is public before submitting
 
 ### Chosen extras
-- [ ] Date shifting across all four files
-- [ ] Web dashboard
-
-## If time runs short, cut in this order
-1. Dashboard polish and charts
-2. Extra dashboard screens (keep research answer and query builder)
-3. Date shifting
-
-Never cut correctness, privacy, tests or the written documents.
+- [x] Date shifting across all four files
+- [x] Web dashboard
 
 ## Not in scope
 Login and user accounts, cloud deployment, patient-level views, an LLM inside the product.
-
-## Open items (check on Discord or the submission page)
-- How to submit (repo link, upload, video link)
-- Demo length and format
-- Team size and pre-written code rules

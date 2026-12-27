@@ -78,11 +78,12 @@ Real CSV headers (inspected in Phase 0):
 | Equivalent unit label (eGFR `mL/min`, enzymes `[iU]/L`) | Change the label, keep the number | `unit_renamed` |
 | Unit with a conversion (HbA1c `mmol/mol`, globulin `g/L`, total protein `g/L`) | Convert the number | `unit_converted` |
 | Blank TYPE with a numeric VALUE | Store as a number and flag | `type_inferred` |
+| ECG recording (code `29303009`) | Keep the row, store `value_text` as NULL (each recording is unique, so it could identify a patient) | `waveform_dropped` |
 | Impossible lab value (HbA1c outside 2-25%) | Reject | `implausible_value` |
 | Record dated after death | Keep and flag in `run_report` | `after_death` |
 
 - **Files:** UTF-8, with or without a byte order mark.
-- **Reporting:** `run_report` holds the rows affected per file for every normalization rule, even when it is 0: `date_format`, `blank_to_null`, `drug_name`, `unit_renamed`, `unit_converted`, `unit_relabelled`, `unit_rescaled`, `text_unit_dropped`. A row gets at most one of the unit rules. Only kept rows are counted.
+- **Reporting:** `run_report` holds the rows affected per file for every normalization rule, even when it is 0: `date_format`, `blank_to_null`, `drug_name`, `unit_renamed`, `unit_converted`, `unit_relabelled`, `unit_rescaled`, `text_unit_dropped`, `waveform_dropped`. A row gets at most one of the unit rules. Only kept rows are counted.
 - **Dates:** output is `YYYY-MM-DD`. For timestamps, use the calendar date as written. Never convert time zones.
 - **Drug names:** map each RxNorm code or description to generic ingredient name(s) by removing dose, form and brand text. Combination drugs keep every ingredient, so a metformin combination is still a metformin row. Any description containing `metformin` (including unseen brands or combinations) always produces a `metformin` row in `medication_ingredients`. Metformin brands such as Glucophage map to metformin. A name outside the known list is flagged as `unmapped_drug` and kept under its cleaned name, so nothing is silently missing.
 - **Units:** one expected unit per known lab code, with an explicit conversion table. HbA1c is `%`; from mmol/mol: `% = 0.09148 * value + 2.152`. Globulin in `g/L` is divided by 10 only when the value is 10 or more. Normal globulin is about 2-3.5 g/dL (20-35 g/L), so a smaller number suggests a wrong label. Total protein in `g/dL` is divided by 10 when the value is 20 or more, because normal is about 6-8 g/dL (60-80 g/L). Both are our inference, not something the source states. eGFR `mL/min` is equivalent to `mL/min/{1.73_m2}` because LOINC `33914-3` is defined per 1.73 m2. Text results stay as text with no unit.
@@ -124,6 +125,7 @@ Real CSV headers (inspected in Phase 0):
 
 | Endpoint | Purpose |
 |---|---|
+| `GET /api/health` | Service status, used by the "API online" badge |
 | `GET /api/catalog` | Diagnoses, drugs and labs that have at least 10 patients |
 | `POST /api/query/count` | Count by `diagnosis_code`, `drug`, `lab {code, op, value}`, combined with AND |
 | `GET /api/research-question` | The answer and the date shift check |

@@ -28,7 +28,7 @@ The records are synthetic, from the [Coherent Data Set](https://registry.opendat
 **Windows (PowerShell):** the first line allows scripts in this window only. Without it, the default Windows policy blocks both `Activate.ps1` and `npm`.
 
 ```powershell
-Set-ExecutionPolicy -Scope Process Bypass
+Set-ExecutionPolicy -Scope Process Bypass -Force
 python -m venv .venv
 .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
@@ -92,6 +92,7 @@ The same counts are in the `run_report` table, the `run` output and the Data qua
 | `unit_relabelled`: globulin in `g/L` below 10 is read as `g/dL`, and flagged | - | - | - | 12,773 | **Our inference, not a fact from the source.** See below. |
 | `unit_rescaled`: total protein in `g/dL` from 20 up is read as `g/L`, divided by 10 and flagged | - | - | - | 12,773 | **Our inference, not a fact from the source.** See below. |
 | `text_unit_dropped`: text results have no unit | - | - | - | 56,477 | Placeholders such as `{nominal}` say nothing about a text answer. |
+| `waveform_dropped`: ECG recording (`29303009`) stored as `NULL` | - | - | - | 2,144 | Each value is a whole ECG signal or image, 2,372 to 25,620 characters long, and no two are the same. It works like a fingerprint: anyone with the source file could match it to a patient, despite the pseudonym and shifted dates. No count query uses it. No other code holds text like this (the next longest is 62 characters). |
 
 **Globulin (`10834-0`).** Normal globulin is about 2-3.5 g/dL, which is 20-35 g/L. All 12,773 rows labelled `g/L` hold values from 2.0 to 3.5, so we believe the label is wrong and not the number. Below 10 we keep the number and set the unit to `g/dL`. From 10 upwards we trust the label and divide by 10. The median of all 12,783 globulin rows is 2.7 g/dL. Trusting the label would have given 0.27.
 
@@ -169,7 +170,7 @@ The script is short and separate on purpose, so a pipeline bug cannot hide in it
 
 ## Design Credit
 
-The dashboard's look, colour tokens and several components are adapted from [Corbel by Code And Chill](https://21st.dev/@codeandchill/components/corbel-sales-dashboard) (MIT). Each adapted file says so at the top. Its sales features and sample data are not used. The dashboard has four screens (Overview, Query, Data quality, Safety), one sage palette, and a light or dark theme that the browser remembers.
+The dashboard's look, colour tokens and several components are adapted from [Corbel by Code And Chill](https://21st.dev/@codeandchill/components/corbel-sales-dashboard) (MIT, see [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)). Each adapted file says so at the top. Its sales features and sample data are not used. The dashboard has four screens (Overview, Query, Data quality, Safety), one sage palette, and a light or dark theme that the browser remembers.
 
 ## Data Credit
 

@@ -92,6 +92,10 @@ PLAUSIBLE_RANGES: dict[str, tuple[float, float]] = {
     "4548-4": (2.0, 25.0),  # HbA1c (%)
 }
 
+# Codes whose text value is a whole recording (ECG signal or image), not a result.
+# Each one is unique, so it could identify a patient. The row is kept without it.
+WAVEFORM_CODES: frozenset[str] = frozenset({"29303009"})
+
 # Brand names whose descriptions may omit the generic ingredient names.
 BRAND_INGREDIENTS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("jolivette", ("norethindrone",)),

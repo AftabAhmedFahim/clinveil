@@ -112,3 +112,10 @@ A truthful record of the AI tools used, what they did, what they got wrong, and 
 - **What it got wrong:** The wider badges first made three rows of the Data quality rules table taller at 390 px. A before-and-after measurement caught it, and the table was made wider inside its scroll area.
 - **Checks:** `pytest -q` (`69 passed`) and the answer (`66`). Every screen was checked in headless Chrome in both themes on desktop and at 390 px, with badge text at 4.5:1 contrast or more. `docs/DESIGN.md` does not fit one A4 page at 11 pt; it was left unchanged for the author to decide.
 - **Logo:** Claude designed the ClinVeil logo, and the author chose it from three concepts.
+
+### Final test fixes
+
+- **What the final test found:** The store still held 2,144 full ECG recordings (`29303009`). Each one is unique, so it could be matched to a patient in the source file. The MIT licence text for Corbel was also missing.
+- **What the AI did (Claude):** Checked the text length of every code and found no other case like it. Added the `waveform_dropped` rule, which keeps the row and stores the recording as `NULL`. Added `THIRD_PARTY_LICENSES.md` and made small corrections to the docs.
+- **What it got wrong:** The earlier reviews and leak checks looked for names and IDs, so they missed the recordings.
+- **Checks:** The answer is still `66` and the row totals did not change.
