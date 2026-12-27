@@ -11,25 +11,19 @@ import duckdb
 
 from clinveil.config import (
     DEFAULT_DB_NAME,
-    FLAG_INVALID_DEATH_DATE,
-    FLAG_INVALID_STOP,
     FLAG_STOP_BEFORE_START,
     FLAG_UNMAPPED_DRUG,
+    NORMALIZATION_RULES,
     REASON_INVALID_DATE,
     REASON_UNKNOWN_PATIENT,
     REASON_UNKNOWN_UNIT,
+    RULE_NOTES,
 )
 from clinveil.validate import FileStats
 
 BAD_INPUTS_FIXTURE_DIR = Path(__file__).resolve().parent.parent / "tests" / "fixtures" / "bad_inputs"
 BAD_INPUTS_REPORT_NAME = "bad_inputs.json"
-
-_FLAG_NOTES: dict[str, str] = {
-    FLAG_STOP_BEFORE_START: "kept, stop_date cleared",
-    FLAG_INVALID_STOP: "kept, stop_date cleared",
-    FLAG_INVALID_DEATH_DATE: "kept, death_date cleared",
-}
-
+MAX_UNMAPPED_LISTED = 20
 
 def build_run_report_rows(
     all_stats: list[FileStats],
@@ -45,6 +39,8 @@ def build_run_report_rows(
             rows.append((reason, stats.file, count))
         for flag, count in sorted(stats.flags.items()):
             rows.append((flag, stats.file, count))
+        for rule in NORMALIZATION_RULES[stats.file]:
+            rows.append((rule, stats.file, stats.changes[rule]))
     if unmapped_descriptions:
         rows.append((FLAG_UNMAPPED_DRUG, "medications.csv", sum(unmapped_descriptions.values())))
     return rows
@@ -84,14 +80,18 @@ def format_run_summary(
     any_detail = False
     for s in all_stats:
         for reason, count in sorted(s.reasons.items()):
-            lines.append(f"  {s.file:<18} {reason:<22} {count:>10,}")
+            lines.append(f"  {s.file:<18} {reason:<22} {count:>10,} ({RULE_NOTES[reason]})")
             any_detail = True
         for flag, count in sorted(s.flags.items()):
-            note = _FLAG_NOTES.get(flag, "kept, flagged")
-            lines.append(f"  {s.file:<18} {flag:<22} {count:>10,} ({note})")
+            lines.append(f"  {s.file:<18} {flag:<22} {count:>10,} (kept: {RULE_NOTES[flag]})")
             any_detail = True
     if not any_detail:
         lines.append("  (none)")
+
+    lines.append("\nRows changed by each normalization rule (rows are kept):")
+    for s in all_stats:
+        for rule in NORMALIZATION_RULES[s.file]:
+            lines.append(f"  {s.file:<18} {rule:<22} {s.changes[rule]:>10,} ({RULE_NOTES[rule]})")
 
     if shifted:
         status = "passed (answers match)" if date_shift_matched else "FAILED"
@@ -101,8 +101,11 @@ def format_run_summary(
 
     if unmapped_descriptions:
         lines.append(f"\nUnmapped medication descriptions ({len(unmapped_descriptions)} unique):")
-        for desc, count in unmapped_descriptions.most_common():
+        for desc, count in unmapped_descriptions.most_common(MAX_UNMAPPED_LISTED):
             lines.append(f"  {count:>6,}  {desc}")
+        hidden = len(unmapped_descriptions) - MAX_UNMAPPED_LISTED
+        if hidden > 0:
+            lines.append(f"  ... and {hidden:,} more")
     else:
         lines.append("Unmapped medication descriptions: 0")
 

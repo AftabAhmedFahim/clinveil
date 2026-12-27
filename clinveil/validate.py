@@ -8,10 +8,15 @@ from dataclasses import dataclass, field
 from datetime import date
 
 from clinveil.config import (
+    CHANGE_BLANK_TO_NULL,
+    CHANGE_DATE_FORMAT,
+    CHANGE_DRUG_NAME,
     FLAG_AFTER_DEATH,
     FLAG_INVALID_DEATH_DATE,
     FLAG_INVALID_STOP,
     FLAG_STOP_BEFORE_START,
+    NORMALIZATION_RULES,
+    REASON_CONFLICTING_PATIENT,
     REASON_DATE_OUT_OF_RANGE,
     REASON_DUPLICATE_ROW,
     REASON_INVALID_DATE,
@@ -22,6 +27,7 @@ from clinveil.config import (
 from clinveil.ingest import CsvRow
 from clinveil.normalize import (
     completed_years,
+    fallback_drug_name,
     format_date,
     normalize_medication,
     normalize_observation_value,
@@ -52,6 +58,7 @@ class FileStats:
     rows_removed: int = 0
     reasons: Counter[str] = field(default_factory=Counter)
     flags: Counter[str] = field(default_factory=Counter)
+    changes: Counter[str] = field(default_factory=Counter)
 
     def reject(self, reason: str) -> None:
         self.rows_rejected += 1
@@ -66,6 +73,19 @@ class FileStats:
 
     def flag(self, code: str) -> None:
         self.flags[code] += 1
+
+    def change(self, rule: str) -> None:
+        """Count one kept row whose value was rewritten by a normalization rule."""
+        self.changes[rule] += 1
+
+    def record_formatting(
+        self, dates: list[tuple[str, date | None]], optional: list[str]
+    ) -> None:
+        """Count a kept row whose dates were reformatted or whose blanks became NULL."""
+        if any(parsed is not None and raw != format_date(parsed) for raw, parsed in dates):
+            self.change(CHANGE_DATE_FORMAT)
+        if not all(optional):
+            self.change(CHANGE_BLANK_TO_NULL)
 
     def check_totals(self) -> None:
         """Raise ValueError if rows read do not equal kept + rejected + removed."""
@@ -136,8 +156,9 @@ def validate_patient_row(
 
     assert pid is not None
     if pid in known_patients:
-        stats.remove_duplicate()
-        rejections.append((stats.file, row.row_number, REASON_DUPLICATE_ROW, pid))
+        # Exact repeats were removed earlier, so this row disagrees with the one we kept.
+        stats.reject(REASON_CONFLICTING_PATIENT)
+        rejections.append((stats.file, row.row_number, REASON_CONFLICTING_PATIENT, pid))
         return None
 
     if invalid_death:
@@ -148,6 +169,7 @@ def validate_patient_row(
         death_date=death,
         offset_days=patient_date_offset(raw_id, secret),
     )
+    stats.record_formatting([(raw_birth, birth), (raw_death, death)], [raw_death, sex or ""])
     stats.keep()
     return (pid, format_date(birth), format_date(death) if death else None, sex)
 
@@ -236,6 +258,7 @@ def validate_condition_row(
         stats.flag(FLAG_AFTER_DEATH)
 
     assert pid is not None
+    stats.record_formatting([(raw_start, start), (raw_stop, stop)], [raw_stop, description or ""])
     stats.keep()
     return (pid, code, description, format_date(start), format_date(stop) if stop else None)
 
@@ -286,9 +309,11 @@ def validate_medication_row(
     generic_name, ingredients, mapped_ok = normalize_medication(description)
     if not mapped_ok:
         unmapped_descriptions[description or "<BLANK>"] += 1
-        fallback = description.lower() if description else f"unmapped:{code}"
-        generic_name = fallback
-        ingredients = (fallback,)
+    elif generic_name != description:
+        stats.change(CHANGE_DRUG_NAME)
+    if not ingredients:
+        generic_name = fallback_drug_name(description, code)
+        ingredients = (generic_name,)
 
     if invalid_stop:
         stats.flag(FLAG_INVALID_STOP)
@@ -303,6 +328,7 @@ def validate_medication_row(
     stop_str = format_date(stop) if stop else None
     med_row = (pid, code, generic_name, start_str, stop_str, age)
     ing_rows = [(pid, ing, start_str, age) for ing in ingredients]
+    stats.record_formatting([(raw_start, start), (raw_stop, stop)], [raw_stop])
     stats.keep()
     return med_row, ing_rows
 
@@ -350,7 +376,7 @@ def validate_observation_row(
         rejections.append((stats.file, row.row_number, REASON_DATE_OUT_OF_RANGE, pid))
         return None
 
-    value_num, value_text, unit, err = normalize_observation_value(
+    value_num, value_text, unit, err, rules = normalize_observation_value(
         code, raw_value, raw_units, raw_type
     )
     if err is not None:
@@ -361,6 +387,13 @@ def validate_observation_row(
     if patient.death_date is not None and obs_date > patient.death_date:
         stats.flag(FLAG_AFTER_DEATH)
 
+    for rule in rules:
+        if rule in NORMALIZATION_RULES[stats.file]:
+            stats.change(rule)
+        else:
+            stats.flag(rule)
+
     assert pid is not None
+    stats.record_formatting([(raw_date, obs_date)], [description or "", raw_value, raw_units])
     stats.keep()
     return (pid, code, description, format_date(obs_date), value_num, value_text, unit)

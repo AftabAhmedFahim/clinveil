@@ -56,7 +56,8 @@ export interface QualityRule {
   rule: string
   file: string
   rows_affected: number
-  kind: 'removed' | 'rejected' | 'flag'
+  kind: 'removed' | 'rejected' | 'flag' | 'normalized'
+  note: string
 }
 
 export interface QualityFileSummary {

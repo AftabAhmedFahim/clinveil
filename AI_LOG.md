@@ -4,7 +4,7 @@ A truthful record of the AI tools used, what they did, what they got wrong, and 
 
 ## Tools Used
 
-- **Claude:** Planning (`ARCHITECTURE.md`, `PLAN.md`, `REVIEW.md`), phase reviews, and the independent checker (`scripts/verify_answer.py`).
+- **Claude:** Planning (`ARCHITECTURE.md`, `PLAN.md`, `REVIEW.md`), phase reviews, the independent checker (`scripts/verify_answer.py`), the pre-submission review and its fixes.
 - **Gemini in Antigravity:** Code implementation, tests, aggregate profiling, React dashboard, and documentation.
 
 ## Cross-Phase Issues Caught and Changed
@@ -59,6 +59,28 @@ A truthful record of the AI tools used, what they did, what they got wrong, and 
 
 ### Phase 6: Final documentation
 
-- **What the AI did (Gemini):** Rewrote `README.md`, condensed `docs/DESIGN.md` to one page (712 words), updated `AI_LOG.md`, and ran every README command end-to-end (`npm install`, `npm run build`, `run`, `answer`, `break`, `verify_answer.py`, `pytest -q`, and `serve`).
-- **What it got wrong:** None observed during Phase 6 verification.
-- **Changed or rejected:** No code changes were made; all README commands passed on the existing codebase. Note that `python -m venv .venv` and `pip install -r requirements.txt` were already executed in Phase 0 and were not wiped/recreated.
+- **What the AI did (Gemini):** Rewrote `README.md`, condensed `docs/DESIGN.md` to one page (463 words), updated `AI_LOG.md`, and ran every README command end-to-end (`npm install`, `npm run build`, `run`, `answer`, `break`, `verify_answer.py`, `pytest -q`, and `serve`).
+- **What it got wrong:** This log first gave the length of `docs/DESIGN.md` as 712 words and said Phase 6 changed no code. Both were wrong and were corrected after the pre-submission review.
+- **Changed or rejected:** No application code changed, but `requirements.txt` was changed from minimum versions to exact pinned versions. All README commands passed on the existing codebase. Note that `python -m venv .venv` and `pip install -r requirements.txt` were already executed in Phase 0 and were not wiped/recreated.
+
+### Phase 7: Pre-submission review and fixes
+
+- **What the AI did (Claude):** One session reviewed the whole repo without changing it. It repeated the answer with its own SQL (`66`), ran made-up edge cases, and reported 3 blockers, 10 "should fix" items and some minor ones. The author then decided what to fix and set the rules, including the globulin cut-off of 10. A second session made the changes and added `tests/test_review_fixes.py`.
+- **What the earlier work got wrong (found by the review):**
+  1. Globulin was stored 10 times too small (median 0.27). The pipeline trusted the `g/L` label on 12,773 rows whose values only make sense in `g/dL`.
+  2. 27,443 unit changes were made but never reported, although the task asks for rows affected per rule. Date, drug name and blank value changes were not counted either.
+  3. `NaN`, `1e999` and broken Unicode in a request, and `GET /%00`, returned HTTP 500. The existing test only sent `"NaN"` as a string.
+  4. An unclosed quote swallowed the lines after it, and the row totals still looked balanced.
+  5. Files with a byte order mark failed, blank `TYPE` turned an HbA1c into text, unexpected units were accepted for most labs, and an unknown brand counted as mapped.
+  6. Smaller items: a repeated patient ID with different details was logged as an exact duplicate, a locked database gave a raw error and left a `.tmp` file, one catalog drug name could not be queried, and the leak test covered only the database.
+- **Changed:** All of the above, plus README reasons, the data link and the differencing example (70 to 69 isolates one patient). Globulin's stored median is now 2.7 g/dL and the answer is still `66`.
+- **Rejected or left alone:** `scripts/verify_answer.py` was not edited, so it stays independent; its limits are in the README. Sideways scrolling at phone width was left as it is.
+
+### Phase 7 follow-up: total protein and unit reporting
+
+- **What the AI did (Claude):** While fixing globulin, it noticed that total protein (`2885-2`) also had an impossible median (68.6 g/dL) and reported it without changing it. The author approved a fix and set the cut-off of 20. Claude then added `unit_rescaled`, checked the evidence (all 12,773 rows share a panel with a mislabelled globulin row), and compared the median of every other numeric lab with its unit.
+- **What it got wrong:**
+  1. The pre-submission review found the globulin problem but missed total protein.
+  2. The Phase 7 fix reported 14,670 rows as `unit_converted`. The author asked whether their numbers had changed. None had, so the name was misleading.
+- **Changed:** Total protein's median went from 68.6 to 7.03 g/dL. The 14,670 rows are now `unit_renamed`, and `unit_converted` is only for changed numbers (0 rows in the official data). The dashboard explains each rule. The answer is still `66`.
+- **Rejected or left alone:** Other doubtful labs, such as platelet distribution width, are listed in the README and were not changed.

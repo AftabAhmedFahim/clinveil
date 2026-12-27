@@ -6,12 +6,14 @@ import type { QualityResponse, QualityRule } from '../types'
 function kindTone(kind: QualityRule['kind']) {
   if (kind === 'rejected') return 'rose'
   if (kind === 'removed') return 'amber'
+  if (kind === 'normalized') return 'teal'
   return 'slate'
 }
 
 function kindLabel(kind: QualityRule['kind']) {
   if (kind === 'rejected') return 'Rejected'
   if (kind === 'removed') return 'Removed'
+  if (kind === 'normalized') return 'Normalized (kept)'
   return 'Flagged (kept)'
 }
 
@@ -105,9 +107,11 @@ export function QualityScreen() {
 
       <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
         <div className="border-b border-slate-200 px-5 py-3.5">
-          <h3 className="text-sm font-semibold text-slate-900">Rules and flags triggered</h3>
+          <h3 className="text-sm font-semibold text-slate-900">Rows affected by each rule</h3>
           <p className="text-xs text-slate-500">
-            No raw row contents or original patient IDs are stored in the rejection log.
+            These count source rows, not patients, so small numbers are shown. Normalization rules
+            are listed even when they changed 0 rows. The rejection log stores no raw row contents
+            or original patient IDs.
           </p>
         </div>
 
@@ -126,6 +130,7 @@ export function QualityScreen() {
                   <th className="px-5 py-2.5">File</th>
                   <th className="px-5 py-2.5">Rule</th>
                   <th className="px-5 py-2.5">Action</th>
+                  <th className="px-5 py-2.5">What it did</th>
                   <th className="px-5 py-2.5 text-right">Rows affected</th>
                 </tr>
               </thead>
@@ -137,6 +142,7 @@ export function QualityScreen() {
                     <td className="px-5 py-3">
                       <Badge tone={kindTone(item.kind)}>{kindLabel(item.kind)}</Badge>
                     </td>
+                    <td className="px-5 py-3 text-xs text-slate-600">{item.note}</td>
                     <td className="px-5 py-3 text-right tabular-nums font-medium text-slate-900">
                       {formatNumber(item.rows_affected)}
                     </td>

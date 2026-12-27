@@ -59,7 +59,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 out_dir=args.out,
                 shift=not args.no_shift,
             )
-        except (FileNotFoundError, ValueError) as exc:
+        except (FileNotFoundError, PermissionError, ValueError) as exc:
             print(f"Error: {exc}", file=sys.stderr)
             return 1
         print(

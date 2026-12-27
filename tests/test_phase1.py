@@ -99,7 +99,7 @@ def test_normalize_medication_generic_combo_brand_and_unmapped() -> None:
 
 def test_normalize_observation_conversions_and_rejects() -> None:
     # HbA1c mmol/mol -> %
-    val, text, unit, err = normalize_observation_value("4548-4", "50", "mmol/mol", "numeric")
+    val, text, unit, err, _ = normalize_observation_value("4548-4", "50", "mmol/mol", "numeric")
     assert err is None and text is None and unit == "%"
     assert val == pytest.approx(0.09148 * 50 + 2.152)
 
@@ -111,9 +111,9 @@ def test_normalize_observation_conversions_and_rejects() -> None:
     assert normalize_observation_value("4548-4", "bad", "%", "numeric")[3] == REASON_IMPLAUSIBLE_VALUE
 
     # Globulin g/L -> g/dL, ALT [iU]/L -> U/L, eGFR mL/min -> mL/min/{1.73_m2}
-    assert normalize_observation_value("10834-0", "30", "g/L", "numeric") == (3.0, None, "g/dL", None)
-    assert normalize_observation_value("1742-6", "25", "[iU]/L", "numeric") == (25.0, None, "U/L", None)
-    assert normalize_observation_value("33914-3", "88", "mL/min", "numeric") == (
+    assert normalize_observation_value("10834-0", "30", "g/L", "numeric")[:4] == (3.0, None, "g/dL", None)
+    assert normalize_observation_value("1742-6", "25", "[iU]/L", "numeric")[:4] == (25.0, None, "U/L", None)
+    assert normalize_observation_value("33914-3", "88", "mL/min", "numeric")[:4] == (
         88.0,
         None,
         "mL/min/{1.73_m2}",
@@ -121,7 +121,7 @@ def test_normalize_observation_conversions_and_rejects() -> None:
     )
 
     # Text observations keep text and drop unit
-    assert normalize_observation_value("69453-9", "Some cause", "null", "text") == (
+    assert normalize_observation_value("69453-9", "Some cause", "null", "text")[:4] == (
         None,
         "Some cause",
         None,

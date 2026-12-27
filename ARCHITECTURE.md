@@ -32,8 +32,8 @@ python -m clinveil serve [--out build]     # http://127.0.0.1:8000
 ## Layout
 
 ```
-clinveil/          config.py, ingest.py, validate.py, normalize.py, privacy.py,
-                   store.py, queries.py, report.py, api.py, cli.py, __main__.py
+clinveil/          config.py, reference.py (unit, brand and drug tables), ingest.py,
+                   validate.py, normalize.py, privacy.py, store.py, queries.py, report.py, api.py, cli.py, __main__.py
 frontend/          React app
 scripts/           verify_answer.py
 tests/             tests and tests/fixtures/ (small made-up CSVs)
@@ -62,21 +62,30 @@ Real CSV headers (inspected in Phase 0):
 
 | Case | Rule | Reason code |
 |---|---|---|
-| Malformed CSV line | Reject | `malformed_row` |
+| Malformed CSV line (wrong column count or unclosed quote) | Reject that line only. One line is one record. | `malformed_row` |
 | Exact repeat of all source columns | Keep one, remove the rest | `duplicate_row` |
+| Patient ID repeated with different details | Keep the first, reject the rest | `conflicting_patient` |
 | Blank required field (patient, code, start or date) | Reject | `missing_required` |
-| Blank optional field (for example STOP) | Keep as NULL | - |
+| Blank optional field (for example STOP) | Keep as NULL, count the row | `blank_to_null` |
 | Impossible or unreadable date | Reject (for `START`/`DATE`/`BIRTHDATE`); if `STOP` is bad, keep row with `stop_date = NULL` and flag; if `DEATHDATE` is bad, keep patient with `death_date = NULL` and flag | `invalid_date` / `invalid_stop` / `invalid_death_date` |
 | Date before birth or after the run date | Reject (for `START`/`DATE`/`BIRTHDATE`); if `STOP` or `DEATHDATE` is out of range, keep row with that column set to `NULL` and flag | `date_out_of_range` / `invalid_stop` / `invalid_death_date` |
 | STOP earlier than START | Keep row, set `stop_date` to NULL, flag in `run_report` (applies to conditions and medications) | `stop_before_start` |
 | Patient not in patients.csv | Reject | `unknown_patient` |
-| Unit that cannot be converted | Reject | `unknown_unit` |
+| Known lab in a unit that is not expected and cannot be converted | Reject | `unknown_unit` |
+| Lab code not in the expected-unit table | Keep the unit and flag | `unknown_lab_code` |
+| Globulin in `g/L` with a value under 10 | Keep the number, set the unit to `g/dL` and flag (our inference) | `unit_relabelled` |
+| Total protein in `g/dL` with a value of 20 or more | Read as `g/L`, divide by 10, store as `g/dL` and flag (our inference) | `unit_rescaled` |
+| Equivalent unit label (eGFR `mL/min`, enzymes `[iU]/L`) | Change the label, keep the number | `unit_renamed` |
+| Unit with a conversion (HbA1c `mmol/mol`, globulin `g/L`, total protein `g/L`) | Convert the number | `unit_converted` |
+| Blank TYPE with a numeric VALUE | Store as a number and flag | `type_inferred` |
 | Impossible lab value (HbA1c outside 2-25%) | Reject | `implausible_value` |
 | Record dated after death | Keep and flag in `run_report` | `after_death` |
 
+- **Files:** UTF-8, with or without a byte order mark.
+- **Reporting:** `run_report` holds the rows affected per file for every normalization rule, even when it is 0: `date_format`, `blank_to_null`, `drug_name`, `unit_renamed`, `unit_converted`, `unit_relabelled`, `unit_rescaled`, `text_unit_dropped`. A row gets at most one of the unit rules. Only kept rows are counted.
 - **Dates:** output is `YYYY-MM-DD`. For timestamps, use the calendar date as written. Never convert time zones.
-- **Drug names:** map each RxNorm code or description to generic ingredient name(s) by removing dose, form and brand text. Combination drugs keep every ingredient, so a metformin combination is still a metformin row. Any description containing `metformin` (including unseen brands or combinations) always produces a `metformin` row in `medication_ingredients`. Unmapped drugs are flagged in `run_report` and still receive a fallback `medication_ingredients` row so nothing is silently missing.
-- **Units:** one canonical unit per LOINC code, with an explicit conversion table. HbA1c is `%`; from mmol/mol: `% = 0.09148 * value + 2.152`. Text results stay as text with no unit.
+- **Drug names:** map each RxNorm code or description to generic ingredient name(s) by removing dose, form and brand text. Combination drugs keep every ingredient, so a metformin combination is still a metformin row. Any description containing `metformin` (including unseen brands or combinations) always produces a `metformin` row in `medication_ingredients`. Metformin brands such as Glucophage map to metformin. A name outside the known list is flagged as `unmapped_drug` and kept under its cleaned name, so nothing is silently missing.
+- **Units:** one expected unit per known lab code, with an explicit conversion table. HbA1c is `%`; from mmol/mol: `% = 0.09148 * value + 2.152`. Globulin in `g/L` is divided by 10 only when the value is 10 or more. Normal globulin is about 2-3.5 g/dL (20-35 g/L), so a smaller number suggests a wrong label. Total protein in `g/dL` is divided by 10 when the value is 20 or more, because normal is about 6-8 g/dL (60-80 g/L). Both are our inference, not something the source states. eGFR `mL/min` is equivalent to `mL/min/{1.73_m2}` because LOINC `33914-3` is defined per 1.73 m2. Text results stay as text with no unit.
 
 ## Privacy
 - **Allowlist, not blocklist.** Only listed columns reach the clean store, so a new unknown column is dropped.
@@ -122,7 +131,9 @@ Real CSV headers (inspected in Phase 0):
 | `GET /api/bad-inputs` | Results of the bad input scenarios |
 
 - Responses are `{"status": "ok", "count": n}` or `{"status": "refused", "reason": "..."}`.
-- Every count below 10, including 0, is refused with the same message and no number.
+- Unusable input (`NaN`, `1e999`, broken Unicode, a null byte in the URL) returns 4xx, and errors never repeat the input.
+- `GET /api/quality` counts source rows, not patients, so it may show numbers under 10.
+- Every patient count below 10, including 0, is refused with the same message and no number.
 - One function applies the rule. No endpoint skips it, and none returns patient rows.
 - Inputs are validated against strict schemas and passed to SQL as parameters.
 

@@ -189,7 +189,14 @@ def _export_memory_to_disk(con: duckdb.DuckDBPyConnection, db_path: Path) -> Non
         if tmp_db_path.exists():
             tmp_db_path.unlink()
         raise
-    tmp_db_path.replace(db_path)
+    try:
+        tmp_db_path.replace(db_path)
+    except PermissionError as exc:
+        tmp_db_path.unlink(missing_ok=True)
+        raise PermissionError(
+            f"{db_path.name} is open in another program. Close it (for example, stop "
+            "`python -m clinveil serve`) and run again. The previous store was not changed."
+        ) from exc
 
 
 def run_pipeline(

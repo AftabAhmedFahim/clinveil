@@ -33,6 +33,18 @@ def _row_digest(fields: list[str]) -> bytes:
     return h.digest()
 
 
+def _parse_line(line: str) -> list[str] | None:
+    """Parse one physical line on its own, or return None if its quoting is broken.
+
+    Each line is parsed separately so that an unclosed quote cannot swallow the
+    lines after it.
+    """
+    try:
+        return next(csv.reader([line.rstrip("\r\n")], strict=True), [])
+    except csv.Error:
+        return None
+
+
 def validate_headers(header: list[str], file_name: str) -> dict[str, int]:
     """Ensure all required columns are present and return their column indices."""
     required = REQUIRED_COLUMNS[file_name]
@@ -49,7 +61,9 @@ def iter_csv_rows(data_dir: Path, file_name: str) -> Iterator[CsvRow]:
 
     - All values are read as plain text (`csv.reader`).
     - Exact duplicate rows across ALL source columns are flagged `duplicate=True`.
-    - Lines with the wrong column count are flagged `malformed=True`.
+    - One line is one row. Lines with an unclosed quote or the wrong column count
+      are flagged `malformed=True`, so a quoted value cannot span lines.
+    - A UTF-8 byte order mark (added by Excel) is skipped.
     - `row_number` is the 1-indexed file line number (header is line 1, first row is 2).
     """
     path = data_dir / file_name
@@ -57,28 +71,17 @@ def iter_csv_rows(data_dir: Path, file_name: str) -> Iterator[CsvRow]:
         raise FileNotFoundError(f"Required input file not found: {file_name}")
 
     seen_digests: set[bytes] = set()
-    with path.open("r", encoding="utf-8", newline="") as handle:
-        reader = csv.reader(handle)
-        try:
-            header = next(reader)
-        except StopIteration as exc:
-            raise ValueError(f"{file_name}: file is empty (missing header row)") from exc
+    with path.open("r", encoding="utf-8-sig", newline="") as handle:
+        header = _parse_line(handle.readline())
+        if not header:
+            raise ValueError(f"{file_name}: missing or unreadable header row")
 
         expected_cols = len(header)
         allow_indices = validate_headers(header, file_name)
 
-        line_num = 1
-        while True:
-            line_num += 1
-            try:
-                raw_row = next(reader)
-            except StopIteration:
-                break
-            except csv.Error:
-                yield CsvRow(row_number=line_num, malformed=True, duplicate=False, values=None)
-                continue
-
-            if len(raw_row) != expected_cols:
+        for line_num, line in enumerate(handle, start=2):
+            raw_row = _parse_line(line)
+            if raw_row is None or len(raw_row) != expected_cols:
                 yield CsvRow(row_number=line_num, malformed=True, duplicate=False, values=None)
                 continue
 

@@ -3,38 +3,39 @@
 import math
 import re
 from datetime import date
-from typing import Callable
+from functools import lru_cache
+from typing import NamedTuple
 
 from clinveil.config import (
+    CHANGE_TEXT_UNIT_DROPPED,
+    CHANGE_UNIT_CONVERTED,
+    CHANGE_UNIT_RENAMED,
+    FLAG_TYPE_INFERRED,
+    FLAG_UNIT_RELABELLED,
+    FLAG_UNIT_RESCALED,
+    FLAG_UNKNOWN_LAB_CODE,
     REASON_IMPLAUSIBLE_VALUE,
     REASON_MISSING_REQUIRED,
     REASON_UNKNOWN_UNIT,
 )
+from clinveil.reference import (
+    BRAND_INGREDIENTS,
+    EQUIVALENT_UNITS,
+    EXPECTED_UNITS,
+    GLOBULIN_LOINC,
+    GLOBULIN_RELABEL_BELOW,
+    KNOWN_INGREDIENTS,
+    PLAUSIBLE_RANGES,
+    TOTAL_PROTEIN_LOINC,
+    TOTAL_PROTEIN_RESCALE_FROM,
+    UNIT_CONVERSIONS,
+)
+
+MAX_DRUG_NAME_LENGTH = 100  # same limit as the query API
 
 # Matches YYYY-MM-DD, optionally followed by a timestamp (no timezone conversion).
 _DATE_RE = re.compile(
     r"^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})?)?$"
-)
-
-# Brand-only medication packs/devices whose descriptions omit generic ingredient names.
-_BRAND_INGREDIENT_MAP: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("jolivette", ("norethindrone",)),
-    ("camila", ("norethindrone",)),
-    ("errin", ("norethindrone",)),
-    ("natazia", ("estradiol valerate", "dienogest")),
-    ("yaz", ("drospirenone", "ethinyl estradiol")),
-    ("levora", ("levonorgestrel", "ethinyl estradiol")),
-    ("seasonique", ("levonorgestrel", "ethinyl estradiol")),
-    ("trinessa", ("norgestimate", "ethinyl estradiol")),
-    ("ortho tri-cyclen", ("norgestimate", "ethinyl estradiol")),
-    ("norinyl", ("norethindrone", "mestranol")),
-    ("estrostep fe", ("norethindrone acetate", "ethinyl estradiol", "ferrous fumarate")),
-    ("mirena", ("levonorgestrel",)),
-    ("kyleena", ("levonorgestrel",)),
-    ("liletta", ("levonorgestrel",)),
-    ("nuvaring", ("etonogestrel", "ethinyl estradiol")),
-    ("verzenio", ("abemaciclib",)),
-    ("pulmozyme", ("dornase alfa",)),
 )
 
 _BRACKET_BRAND_RE = re.compile(r"\[[^\]]*\]")
@@ -65,49 +66,13 @@ _FORM_WORDS: frozenset[str] = frozenset({
 _SALT_SUFFIXES: frozenset[str] = frozenset({
     "hydrochloride", "hydrocholoride", "hydrobromide", "sodium", "potassium",
     "acetate", "bitartrate", "maleate", "succinate", "sulfate", "monohydrate",
-    "bromide", "carbonate", "fumarate",
+    "bromide", "carbonate", "fumarate", "hcl",
 })
 
 # Pairs where stripping the trailing salt word breaks the drug name.
 _KEEP_SALT_PAIRS: frozenset[tuple[str, str]] = frozenset({
     ("ferrous", "sulfate"),
 })
-
-# Explicit conversion table: LOINC code -> (canonical_unit, {raw_unit: converter}).
-UnitConverter = Callable[[float], float]
-_IDENTITY: UnitConverter = lambda x: x
-
-UNIT_CONVERSIONS: dict[str, tuple[str, dict[str, UnitConverter]]] = {
-    "4548-4": (
-        "%",
-        {
-            "%": _IDENTITY,
-            "mmol/mol": lambda x: 0.09148 * x + 2.152,
-        },
-    ),
-    "10834-0": (
-        "g/dL",
-        {
-            "g/dL": _IDENTITY,
-            "g/L": lambda x: x / 10.0,
-        },
-    ),
-    "1742-6": ("U/L", {"U/L": _IDENTITY, "[iU]/L": _IDENTITY}),
-    "1920-8": ("U/L", {"U/L": _IDENTITY, "[iU]/L": _IDENTITY}),
-    "6768-6": ("U/L", {"U/L": _IDENTITY, "[iU]/L": _IDENTITY}),
-    "33914-3": (
-        "mL/min/{1.73_m2}",
-        {
-            "mL/min/{1.73_m2}": _IDENTITY,
-            "mL/min": _IDENTITY,
-        },
-    ),
-}
-
-# Plausible value ranges applied AFTER conversion to the canonical unit.
-PLAUSIBLE_RANGES: dict[str, tuple[float, float]] = {
-    "4548-4": (2.0, 25.0),  # HbA1c (%)
-}
 
 
 def parse_date(raw: str) -> date | None:
@@ -162,16 +127,28 @@ def _clean_ingredient(part: str) -> str:
         tokens.pop()
 
     # Keep canonical spacing for "vitamin b12".
-    cleaned = " ".join(tokens).replace("vitamin_b12", "vitamin b12").strip(" -")
-    return cleaned
+    cleaned = " ".join(tokens).replace("_", " ").strip(" -")
+    return cleaned[:MAX_DRUG_NAME_LENGTH].strip(" -")
 
 
+def fallback_drug_name(description: str, code: str) -> str:
+    """Name a drug that has no usable ingredient, using only characters the API accepts."""
+    for text in (description, f"unmapped {code}"):
+        name = " ".join(re.sub(r"[^a-z0-9\-]+", " ", text.lower()).split())
+        name = name[:MAX_DRUG_NAME_LENGTH].strip(" -")
+        if name:
+            return name
+    return "unmapped"
+
+
+@lru_cache(maxsize=4096)
 def normalize_medication(description: str) -> tuple[str, tuple[str, ...], bool]:
     """Map a medication description to `(generic_name, ingredients, mapped_ok)`.
 
     Combination drugs retain every ingredient. Any description containing
     'metformin' (including unseen brands or combinations) always includes
-    'metformin' in `ingredients`.
+    'metformin' in `ingredients`. `mapped_ok` is False when any ingredient is not
+    a generic name we recognise; the cleaned name is still returned.
     """
     raw = description.strip()
     if not raw:
@@ -180,7 +157,7 @@ def normalize_medication(description: str) -> tuple[str, tuple[str, ...], bool]:
     lower_raw = raw.lower()
     has_metformin = "metformin" in lower_raw
 
-    for brand_key, ingredients in _BRAND_INGREDIENT_MAP:
+    for brand_key, ingredients in BRAND_INGREDIENTS:
         if re.search(rf"\b{re.escape(brand_key)}\b", lower_raw):
             ings = list(ingredients)
             if has_metformin and "metformin" not in ings:
@@ -208,7 +185,55 @@ def normalize_medication(description: str) -> tuple[str, tuple[str, ...], bool]:
         return "", (), False
 
     ingredients_tuple = tuple(ingredients_list)
-    return " / ".join(ingredients_tuple), ingredients_tuple, True
+    mapped_ok = all(name in KNOWN_INGREDIENTS for name in ingredients_tuple)
+    return " / ".join(ingredients_tuple), ingredients_tuple, mapped_ok
+
+
+class ObservationResult(NamedTuple):
+    """A normalized value, or a reject reason. `rules` lists the rules that applied."""
+
+    value_num: float | None
+    value_text: str | None
+    unit: str | None
+    reject_reason: str | None
+    rules: tuple[str, ...] = ()
+
+
+def _rejected(reason: str) -> ObservationResult:
+    return ObservationResult(None, None, None, reason)
+
+
+def _parse_number(text: str) -> float | None:
+    """Return a finite number, or None if the text is not one."""
+    try:
+        number = float(text)
+    except ValueError:
+        return None
+    return number if math.isfinite(number) else None
+
+
+def _to_expected_unit(
+    code: str, value: float, unit: str
+) -> tuple[float, str | None, str | None] | None:
+    """Return `(value, unit, rule)` in the lab's expected unit, or None if not convertible.
+
+    An unknown lab code keeps its unit and is flagged, because we cannot check it.
+    """
+    expected = EXPECTED_UNITS.get(code)
+    if expected is None:
+        return value, unit or None, FLAG_UNKNOWN_LAB_CODE
+    if code == TOTAL_PROTEIN_LOINC and unit == "g/dL" and value >= TOTAL_PROTEIN_RESCALE_FROM:
+        return value / 10.0, expected, FLAG_UNIT_RESCALED
+    if unit == expected:
+        return value, expected, None
+    if unit in EQUIVALENT_UNITS.get(code, ()):
+        return value, expected, CHANGE_UNIT_RENAMED
+    if code == GLOBULIN_LOINC and unit == "g/L" and value < GLOBULIN_RELABEL_BELOW:
+        return value, expected, FLAG_UNIT_RELABELLED
+    converter = UNIT_CONVERSIONS.get(code, {}).get(unit)
+    if converter is None:
+        return None
+    return converter(value), expected, CHANGE_UNIT_CONVERTED
 
 
 def normalize_observation_value(
@@ -216,46 +241,40 @@ def normalize_observation_value(
     raw_value: str,
     raw_units: str,
     raw_type: str,
-) -> tuple[float | None, str | None, str | None, str | None]:
+) -> ObservationResult:
     """Normalize an observation value and unit.
 
-    Returns `(value_num, value_text, unit, reject_reason)`.
-    On success `reject_reason` is None; on rejection the first three are None.
+    A blank TYPE is treated as numeric when VALUE is a number. Any other type
+    label is stored as text, without a unit.
     """
     obs_type = raw_type.strip().lower()
     val_text = raw_value.strip()
     unit_text = raw_units.strip()
+    number = _parse_number(val_text)
+    rules: list[str] = []
 
-    if obs_type == "text":
-        return None, (val_text or None), None, None
+    if not obs_type and number is not None:
+        obs_type = "numeric"
+        rules.append(FLAG_TYPE_INFERRED)
 
-    if obs_type == "numeric":
-        if not val_text:
-            return None, None, None, REASON_MISSING_REQUIRED
-        try:
-            num = float(val_text)
-        except ValueError:
-            return None, None, None, REASON_IMPLAUSIBLE_VALUE
-        if not math.isfinite(num):
-            return None, None, None, REASON_IMPLAUSIBLE_VALUE
+    if obs_type != "numeric":
+        if unit_text:
+            rules.append(CHANGE_TEXT_UNIT_DROPPED)
+        return ObservationResult(None, val_text or None, None, None, tuple(rules))
 
-        if code in UNIT_CONVERSIONS:
-            canonical_unit, converters = UNIT_CONVERSIONS[code]
-            converter = converters.get(unit_text)
-            if converter is None:
-                return None, None, None, REASON_UNKNOWN_UNIT
-            num = converter(num)
-            unit_out: str | None = canonical_unit
-        else:
-            unit_out = unit_text or None
+    if not val_text:
+        return _rejected(REASON_MISSING_REQUIRED)
+    if number is None:
+        return _rejected(REASON_IMPLAUSIBLE_VALUE)
 
-        bounds = PLAUSIBLE_RANGES.get(code)
-        if bounds is not None:
-            low, high = bounds
-            if num < low or num > high:
-                return None, None, None, REASON_IMPLAUSIBLE_VALUE
+    converted = _to_expected_unit(code, number, unit_text)
+    if converted is None:
+        return _rejected(REASON_UNKNOWN_UNIT)
+    value, unit, unit_rule = converted
+    if unit_rule is not None:
+        rules.append(unit_rule)
 
-        return num, None, unit_out, None
-
-    # Fallback for any unexpected type label: treat as text without a unit.
-    return None, (val_text or None), None, None
+    low, high = PLAUSIBLE_RANGES.get(code, (-math.inf, math.inf))
+    if not low <= value <= high:
+        return _rejected(REASON_IMPLAUSIBLE_VALUE)
+    return ObservationResult(value, None, unit, None, tuple(rules))

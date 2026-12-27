@@ -8,8 +8,9 @@ import math
 from pathlib import Path
 from typing import Any, Literal
 
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -63,11 +64,32 @@ class CountQueryRequest(BaseModel):
         return v
 
 
+def _validation_error(_request: Request, exc: RequestValidationError) -> JSONResponse:
+    """Return 422 without echoing the input.
+
+    FastAPI's default handler repeats the bad value, and values such as NaN or
+    broken Unicode cannot be written back as JSON, which turned a 422 into a 500.
+    """
+    detail = [{"type": error["type"], "msg": error["msg"]} for error in exc.errors()]
+    return JSONResponse(status_code=422, content={"detail": detail})
+
+
+def _find_static_file(dist_root: Path, relative_path: str) -> Path | None:
+    """Return a file inside the built frontend, or None. Unusable paths raise 404."""
+    try:
+        candidate = (dist_root / relative_path).resolve()
+        is_file = candidate.is_file()
+    except (OSError, ValueError) as exc:  # for example a null byte in the URL
+        raise HTTPException(status_code=404, detail="Not found") from exc
+    return candidate if is_file and dist_root in candidate.parents else None
+
+
 def create_app(out_dir: Path | None = None, frontend_dist: Path | None = None) -> FastAPI:
     """Build the FastAPI app pointing at the given clean-store directory."""
     store_dir = out_dir or DEFAULT_OUT_DIR
     dist_dir = frontend_dist or DEFAULT_FRONTEND_DIST
     application = FastAPI(title="ClinVeil", version="0.5.0")
+    application.add_exception_handler(RequestValidationError, _validation_error)
 
     @application.get("/api/health")
     def health() -> dict[str, str]:
@@ -136,10 +158,7 @@ def create_app(out_dir: Path | None = None, frontend_dist: Path | None = None) -
         def serve_spa(full_path: str) -> FileResponse:
             if full_path == "api" or full_path.startswith("api/"):
                 raise HTTPException(status_code=404, detail="Not found")
-            candidate = (dist_root / full_path).resolve()
-            if candidate.is_file() and dist_root in candidate.parents:
-                return FileResponse(candidate)
-            return FileResponse(index_file)
+            return FileResponse(_find_static_file(dist_root, full_path) or index_file)
 
     return application
 

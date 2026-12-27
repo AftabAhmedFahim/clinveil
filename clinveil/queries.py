@@ -14,8 +14,11 @@ from clinveil.config import (
     DEFAULT_DB_NAME,
     FLAG_DATE_SHIFT_ENABLED,
     FLAG_DATE_SHIFT_MATCHED,
+    FLAG_RULES,
     MIN_ALLOWED_COUNT,
+    NORMALIZATION_RULES,
     REASON_DUPLICATE_ROW,
+    RULE_NOTES,
 )
 
 REFUSAL_REASON = "Count suppressed because fewer than 10 patients matched."
@@ -40,14 +43,6 @@ _LAB_OPS: dict[str, str] = {
     "<=": "<=",
     "=": "=",
 }
-
-_FLAG_RULES: frozenset[str] = frozenset({
-    "after_death",
-    "stop_before_start",
-    "invalid_stop",
-    "invalid_death_date",
-    "unmapped_drug",
-})
 
 _RESEARCH_QUESTION_SQL = """
 WITH first_metformin AS (
@@ -288,8 +283,20 @@ def query_patient_count(
     return apply_min_count(raw_count)
 
 
+def _rule_kind(rule: str, file_name: str) -> str:
+    """Classify a run_report rule as flag, normalized, removed or rejected."""
+    if rule in FLAG_RULES:
+        return "flag"
+    if rule in NORMALIZATION_RULES.get(file_name, ()):
+        return "normalized"
+    return "removed" if rule == REASON_DUPLICATE_ROW else "rejected"
+
+
 def get_quality_report(out_dir: Path) -> dict[str, Any]:
-    """Return pipeline data-quality counts per file and rule (no row-level data)."""
+    """Return pipeline data-quality counts per file and rule (no row-level data).
+
+    These count source rows, not patients, so the minimum-count rule does not apply.
+    """
     con = _connect_readonly(out_dir)
     try:
         rows = con.execute(
@@ -322,12 +329,18 @@ def get_quality_report(out_dir: Path) -> dict[str, Any]:
         elif rule == "rows_kept":
             entry["kept"] = count
         else:
-            kind = "flag" if rule in _FLAG_RULES else ("removed" if rule == REASON_DUPLICATE_ROW else "rejected")
+            kind = _rule_kind(rule, file_name)
             if kind == "removed":
                 entry["removed"] += count
             elif kind == "rejected":
                 entry["rejected"] += count
-            detail = {"rule": rule, "file": file_name, "rows_affected": count, "kind": kind}
+            detail = {
+                "rule": rule,
+                "file": file_name,
+                "rows_affected": count,
+                "kind": kind,
+                "note": RULE_NOTES.get(rule, ""),
+            }
             entry["rules"].append(detail)
             rules.append(detail)
 
