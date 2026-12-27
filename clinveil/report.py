@@ -188,7 +188,7 @@ def run_bad_inputs(fixture_dir: Path | None = None) -> dict[str, Any]:
     ]
 
     all_passed = all(item["passed"] for item in scenarios)
-    return {"all_passed": all_passed, "scenarios": scenarios}
+    return {"status": "ok", "has_report": True, "all_passed": all_passed, "scenarios": scenarios}
 
 
 def save_bad_inputs_report(report: dict[str, Any], out_dir: Path) -> Path:
@@ -200,11 +200,23 @@ def save_bad_inputs_report(report: dict[str, Any], out_dir: Path) -> Path:
 
 
 def load_bad_inputs_report(out_dir: Path) -> dict[str, Any]:
-    """Load the saved bad-inputs report, or run it live on the made-up fixtures."""
+    """Load the saved bad-inputs report, or return a helpful not_run response."""
     path = out_dir / BAD_INPUTS_REPORT_NAME
     if path.is_file():
-        return json.loads(path.read_text(encoding="utf-8"))
-    return run_bad_inputs()
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data.setdefault("status", "ok")
+        data.setdefault("has_report", True)
+        return data
+    return {
+        "status": "not_run",
+        "has_report": False,
+        "all_passed": None,
+        "scenarios": [],
+        "message": (
+            "Bad-input scenarios have not been run yet. "
+            "Run `python -m clinveil break --out build` to generate this report."
+        ),
+    }
 
 
 def format_bad_inputs_report(report: dict[str, Any]) -> str:

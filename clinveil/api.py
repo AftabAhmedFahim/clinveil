@@ -9,6 +9,8 @@ from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from clinveil.config import DEFAULT_OUT_DIR
@@ -19,6 +21,8 @@ from clinveil.queries import (
     query_patient_count,
 )
 from clinveil.report import load_bad_inputs_report
+
+DEFAULT_FRONTEND_DIST = Path(__file__).resolve().parent.parent / "frontend" / "dist"
 
 
 class LabFilter(BaseModel):
@@ -59,10 +63,11 @@ class CountQueryRequest(BaseModel):
         return v
 
 
-def create_app(out_dir: Path | None = None) -> FastAPI:
+def create_app(out_dir: Path | None = None, frontend_dist: Path | None = None) -> FastAPI:
     """Build the FastAPI app pointing at the given clean-store directory."""
     store_dir = out_dir or DEFAULT_OUT_DIR
-    application = FastAPI(title="ClinVeil", version="0.3.0")
+    dist_dir = frontend_dist or DEFAULT_FRONTEND_DIST
+    application = FastAPI(title="ClinVeil", version="0.5.0")
 
     @application.get("/api/health")
     def health() -> dict[str, str]:
@@ -114,6 +119,27 @@ def create_app(out_dir: Path | None = None) -> FastAPI:
     def bad_inputs() -> dict[str, Any]:
         """Return results of the five bad-input safety scenarios."""
         return load_bad_inputs_report(store_dir)
+
+    assets_dir = dist_dir / "assets"
+    if assets_dir.is_dir():
+        application.mount("/assets", StaticFiles(directory=str(assets_dir)), name="assets")
+
+    index_file = dist_dir / "index.html"
+    if index_file.is_file():
+        dist_root = dist_dir.resolve()
+
+        @application.get("/", include_in_schema=False)
+        def serve_index() -> FileResponse:
+            return FileResponse(index_file)
+
+        @application.get("/{full_path:path}", include_in_schema=False)
+        def serve_spa(full_path: str) -> FileResponse:
+            if full_path == "api" or full_path.startswith("api/"):
+                raise HTTPException(status_code=404, detail="Not found")
+            candidate = (dist_root / full_path).resolve()
+            if candidate.is_file() and dist_root in candidate.parents:
+                return FileResponse(candidate)
+            return FileResponse(index_file)
 
     return application
 

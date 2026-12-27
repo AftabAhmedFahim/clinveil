@@ -11,7 +11,7 @@ from clinveil import store
 from clinveil.api import create_app
 from clinveil.privacy import patient_date_offset, pseudonymize
 from clinveil.queries import count_research_question
-from clinveil.report import run_bad_inputs
+from clinveil.report import run_bad_inputs, save_bad_inputs_report
 
 FIXED_RUN_DATE = date(2026, 12, 27)
 
@@ -157,15 +157,28 @@ def test_date_shift_mismatch_fails_without_writing_store(
 
 
 def test_bad_inputs_scenarios_and_endpoint(tmp_path: Path) -> None:
+    client = TestClient(create_app(tmp_path))
+
+    # Before `break` has been run, API returns a helpful not_run response.
+    before = client.get("/api/bad-inputs")
+    assert before.status_code == 200
+    before_body = before.json()
+    assert before_body["status"] == "not_run"
+    assert before_body["has_report"] is False
+    assert before_body["scenarios"] == []
+    assert "clinveil break" in before_body["message"]
+
     report = run_bad_inputs()
     assert report["all_passed"] is True
     assert len(report["scenarios"]) == 5
     for item in report["scenarios"]:
         assert item["passed"] is True
 
-    client = TestClient(create_app(tmp_path))
+    save_bad_inputs_report(report, tmp_path)
     resp = client.get("/api/bad-inputs")
     assert resp.status_code == 200
     body = resp.json()
+    assert body["status"] == "ok"
+    assert body["has_report"] is True
     assert body["all_passed"] is True
     assert "BAD-TEST-" not in resp.text
