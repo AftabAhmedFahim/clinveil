@@ -119,7 +119,7 @@ Real CSV headers (inspected in Phase 0):
 4. Keep patients with LOINC `4548-4`, `value_num > 5.7`, `obs_date > first_date` (a later day, not the same day).
 5. Count distinct patients.
 
-`scripts/verify_answer.py` computes the same number straight from the raw CSVs with plain Python or pandas. It must not import `clinveil`. It prints only the count. Explain any difference before trusting either number.
+`scripts/verify_answer.py` computes the same number straight from the raw CSVs with the Python standard library only. It must not import `clinveil`. It prints only the count. Explain any difference before trusting either number.
 
 ## Query API
 
@@ -139,8 +139,8 @@ Real CSV headers (inspected in Phase 0):
 - One function applies the rule. No endpoint skips it, and none returns patient rows.
 - Inputs are validated against strict schemas and passed to SQL as parameters.
 
-### Differencing risk (explain in DESIGN.md, coding not required)
-Two allowed counts can be subtracted to learn about fewer than 10 people, for example `HbA1c > 5.7` minus `HbA1c > 5.8`. Possible defences: fixed threshold bands, refusing queries whose matching set differs from an earlier one by under 10 patients, rounding or noise (differential privacy), query limits, and query audit logs. State that ClinVeil's minimum count alone does not prevent this.
+### Differencing risk
+Two allowed counts can be subtracted to learn about fewer than 10 people, for example `HbA1c > 5.7` minus `HbA1c > 5.8`. Possible defences: fixed threshold bands, refusing queries whose matching set differs from an earlier one by under 10 patients, rounding or noise (differential privacy), query limits, and query audit logs. ClinVeil does not implement these, and its minimum count alone does not prevent this.
 
 ## Dashboard screens
 1. **Overview:** research answer, date shift check, rows processed

@@ -4,8 +4,8 @@ A truthful record of the AI tools used, what they did, what they got wrong, and 
 
 ## Tools Used
 
-- **Claude:** Planning (`ARCHITECTURE.md`, `PLAN.md`, `REVIEW.md`), phase reviews, the independent checker (`scripts/verify_answer.py`), the pre-submission review and its fixes.
-- **Gemini in Antigravity:** Code implementation, tests, aggregate profiling, React dashboard, and documentation.
+- **Claude:** Planning (`ARCHITECTURE.md`, `PLAN.md`, `REVIEW.md`), phase reviews, the independent checker (`scripts/verify_answer.py`), the pre-submission review and its fixes, the dashboard redesign, the logo and the final fixes.
+- **Gemini in Antigravity:** Code implementation, tests, aggregate profiling, the first React dashboard, and documentation.
 
 ## Cross-Phase Issues Caught and Changed
 

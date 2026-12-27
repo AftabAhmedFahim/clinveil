@@ -21,7 +21,9 @@ Dumroo Hackathon 2026, Problem 3: Mini Clinical Data Platform.
 
 Finalists explain the code, answer a new research question and make a small change on a 15-minute live call.
 
-## Timeline
+## Original plan
+
+The work finished earlier than planned.
 
 | Phase | Time | Work | Done when |
 |---|---|---|---|
