@@ -1,4 +1,3 @@
-import { ShieldCheck, ShieldX } from 'lucide-react'
 import { type FormEvent, type ReactNode, useCallback, useEffect, useMemo, useState } from 'react'
 import { fetchCatalog, postCountQuery } from '../api'
 import { Badge, EmptyState, ErrorState, LoadingState } from '../components/States'
@@ -253,9 +252,7 @@ export function QueryScreen() {
 
         {!queryLoading && !queryError && result?.status === 'ok' && (
           <div className="cb-pane p-6">
-            <Badge tone="good">
-              <ShieldCheck size={14} aria-hidden="true" /> Allowed
-            </Badge>
+            <Badge tone="good">Allowed</Badge>
             <p className="mt-4 text-[64px] leading-none font-semibold tracking-[-0.04em]">
               {formatNumber(result.count)}
             </p>
@@ -266,9 +263,7 @@ export function QueryScreen() {
 
         {!queryLoading && !queryError && result?.status === 'refused' && (
           <div className="cb-pane p-6 outline-2 -outline-offset-2 outline-[var(--cb-down)] outline-dashed">
-            <Badge tone="bad">
-              <ShieldX size={14} aria-hidden="true" /> Refused
-            </Badge>
+            <Badge tone="bad">Refused</Badge>
             <h2 className="mt-4 text-xl font-semibold tracking-[-0.01em]">Count withheld for privacy</h2>
             <p className="cb-muted mt-1.5">{result.reason}</p>
             <AppliedFilters lines={appliedSummary} />

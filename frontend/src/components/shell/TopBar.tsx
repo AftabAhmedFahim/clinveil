@@ -1,5 +1,5 @@
 /**
- * Logo, page tabs, API status and theme button. Below 1024px the tabs are
+ * Logo, page tabs, API status and theme switch. Below 1024px the tabs are
  * hidden and the bottom bar takes over navigation.
  * Adapted from Corbel by Code And Chill (MIT)
  * https://21st.dev/@codeandchill/components/corbel-sales-dashboard
@@ -8,7 +8,7 @@ import type { Theme } from '../../hooks/useTheme'
 import { type Page, PAGES } from '../../navigation'
 import { PillTabs } from '../ui/PillTabs'
 import { ApiStatus } from './ApiStatus'
-import { ThemeButton } from './ThemeButton'
+import { ThemeSwitch } from './ThemeSwitch'
 
 export function TopBar({
   page,
@@ -27,26 +27,18 @@ export function TopBar({
         type="button"
         onClick={() => onNavigate(PAGES[0])}
         aria-label="ClinVeil: overview"
-        className="flex items-center gap-2.5 justify-self-start rounded-[14px] text-left"
+        className="flex items-center gap-2.5 justify-self-start rounded-[6px]"
       >
-        <span className="grid h-10 w-10 flex-none place-items-center rounded-[13px] bg-[var(--cb-pill)] text-[var(--cb-on-pill)]">
-          <svg
-            viewBox="0 0 24 24"
-            className="h-5 w-5"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-          </svg>
-        </span>
-        <span className="leading-tight">
-          <b className="block text-[17px] font-bold tracking-[-0.02em]">ClinVeil</b>
-          <small className="cb-muted text-xs">Count-only clinical store</small>
-        </span>
+        <svg viewBox="0 0 256 256" className="h-[32px] w-[32px] text-[var(--cb-primary)]" fill="currentColor" aria-hidden="true">
+          <rect x="72" y="14" width="124" height="36" rx="6" />
+          <rect x="34" y="62" width="78" height="36" rx="6" />
+          <rect x="156" y="62" width="78" height="36" rx="6" />
+          <rect x="22" y="110" width="78" height="36" rx="6" />
+          <rect x="34" y="158" width="78" height="36" rx="6" />
+          <rect x="156" y="158" width="78" height="36" rx="6" />
+          <rect x="72" y="206" width="124" height="36" rx="6" />
+        </svg>
+        <b className="text-[17px] font-bold tracking-[-0.02em]">ClinVeil</b>
       </button>
 
       <div className="hidden lg:block">
@@ -60,7 +52,7 @@ export function TopBar({
 
       <div className="flex items-center gap-2.5 justify-self-end">
         <ApiStatus />
-        <ThemeButton theme={theme} onChange={onThemeChange} />
+        <ThemeSwitch theme={theme} onChange={onThemeChange} />
       </div>
     </header>
   )

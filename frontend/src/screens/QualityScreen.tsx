@@ -92,7 +92,7 @@ export function QualityScreen() {
             flush
           >
             <TableScroll label="What each rule did">
-              <table className="cb-table min-w-[760px]">
+              <table className="cb-table min-w-[820px]">
                 <thead>
                   <tr>
                     <th scope="col">File</th>

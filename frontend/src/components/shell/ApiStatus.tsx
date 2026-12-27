@@ -38,7 +38,7 @@ export function ApiStatus() {
   return (
     <div role="status">
       {online === null && <Badge tone="neutral">Checking API</Badge>}
-      {online === true && <Badge tone="good">API online</Badge>}
+      {online === true && <Badge tone="good" blink>API online</Badge>}
       {online === false && <Badge tone="bad">API offline</Badge>}
     </div>
   )

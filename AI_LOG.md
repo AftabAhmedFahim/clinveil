@@ -104,3 +104,11 @@ A truthful record of the AI tools used, what they did, what they got wrong, and 
   1. In the first redesign, `patients.csv` and `conditions.csv` were two similar greens in the donut. They are now purple and gold.
   2. Its first new purple was too close to the `observations.csv` green for red-green colour blindness in light theme. A colour check caught it and it was made brighter.
   3. The Phase 7 entries above credited the author with ideas that came from Claude in a separate planning chat. The author pointed this out and they were corrected.
+
+### Theme switch and status badges
+
+- **What the author asked for:** A moon and sun switch instead of the theme button, and status badges styled like a terminal line with a cursor bar. Only the "API online" bar blinks.
+- **What the AI did (Claude):** Built the switch as one `role="switch"` button and restyled the shared `Badge` component. Removed the shield icons from the "Allowed" and "Refused" badges. The date shift badge now says "Passed", with the rest of its old label as plain text beside it, because the full label was too long for a phone in monospace. No Python, API or test files changed.
+- **What it got wrong:** The wider badges first made three rows of the Data quality rules table taller at 390 px. A before-and-after measurement caught it, and the table was made wider inside its scroll area.
+- **Checks:** `pytest -q` (`69 passed`) and the answer (`66`). Every screen was checked in headless Chrome in both themes on desktop and at 390 px, with badge text at 4.5:1 contrast or more. `docs/DESIGN.md` does not fit one A4 page at 11 pt; it was left unchanged for the author to decide.
+- **Logo:** Claude designed the ClinVeil logo, and the author chose it from three concepts.

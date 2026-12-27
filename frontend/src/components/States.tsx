@@ -49,21 +49,18 @@ export function EmptyState({
   )
 }
 
-const TONE_CLASSES = {
-  good: 'bg-[var(--cb-up-soft)] text-[var(--cb-up)]',
-  warn: 'bg-[var(--cb-warn-soft)] text-[var(--cb-warn)]',
-  bad: 'bg-[var(--cb-down-soft)] text-[var(--cb-down)]',
-  neutral: 'cb-well cb-muted',
-}
+export type BadgeTone = 'good' | 'warn' | 'bad' | 'neutral'
 
-export type BadgeTone = keyof typeof TONE_CLASSES
-
-export function Badge({ tone, children }: { tone: BadgeTone; children: ReactNode }) {
-  return (
-    <span
-      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap ${TONE_CLASSES[tone]}`}
-    >
-      {children}
-    </span>
-  )
+/** A status label styled like a terminal line: monospace text after an upright cursor bar. */
+export function Badge({
+  tone,
+  blink = false,
+  children,
+}: {
+  tone: BadgeTone
+  /** Blinks the bar like a cursor. Used only while the API is online. */
+  blink?: boolean
+  children: ReactNode
+}) {
+  return <span className={`cb-badge cb-badge-${tone} ${blink ? 'cb-badge-blink' : ''}`}>{children}</span>
 }

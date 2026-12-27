@@ -23,6 +23,8 @@
   /* status */
   --cb-up:#22735c;--cb-up-soft:#d5eee4;--cb-down:#b1412a;--cb-down-soft:#f8e1da;
   --cb-warn:#85580a;--cb-warn-soft:#f5ead2;
+  /* the bar in a badge: a stronger shade of the badge's colour */
+  --cb-up-bar:#0f8a63;--cb-down-bar:#d63416;--cb-warn-bar:#b06d00;--cb-neutral-bar:#33414c;
   color-scheme:light;color:var(--cb-text);background-color:var(--cb-bg);
   font-family:'Segoe UI Variable Display','Segoe UI','Helvetica Neue',ui-sans-serif,system-ui,-apple-system,sans-serif;
   font-size:14px;font-weight:500;line-height:1.45;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;
@@ -38,6 +40,7 @@
   --cb-file-1:#d98cc8;--cb-file-2:#e7b93c;--cb-file-3:#3f8d64;--cb-file-4:#a3dcbd;
   --cb-up:#8adfc3;--cb-up-soft:rgba(111,211,176,.13);--cb-down:#f7a792;--cb-down-soft:rgba(242,147,124,.13);
   --cb-warn:#e8bd62;--cb-warn-soft:rgba(232,189,98,.13);
+  --cb-up-bar:#2fdca6;--cb-down-bar:#ff6a48;--cb-warn-bar:#ffb61c;--cb-neutral-bar:#ffffff;
   color-scheme:dark;
 }
 
@@ -46,12 +49,13 @@
   body{min-height:100dvh}
   button{cursor:pointer}
   button:disabled{cursor:not-allowed}
-  code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;font-size:.92em}
+  code{font-size:.92em}
   :focus-visible{outline:2px solid var(--cb-text);outline-offset:2px}
   ::selection{background:var(--cb-sky);color:#14202a}
 }
 
 @layer components{
+code,.cb-badge{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace}
 .cb-muted{color:var(--cb-muted)}
 .cb-well{background:var(--cb-well)}
 
@@ -70,8 +74,29 @@
   --cb-text:#f3f7f8;--cb-muted:rgba(243,247,248,.78);--cb-well:rgba(255,255,255,.12);
   --cb-up:#cdf7e9;--cb-up-soft:rgba(143,227,196,.16);--cb-down:#ffddd4;--cb-down-soft:rgba(255,179,161,.16);
   --cb-warn:#f7dfa9;--cb-warn-soft:rgba(240,207,134,.16);
+  --cb-up-bar:#4be8b6;--cb-down-bar:#ff9a82;--cb-warn-bar:#ffc233;--cb-neutral-bar:#ffffff;
   color:var(--cb-text);background:var(--cb-hero);border-radius:22px;
 }
+
+/* ---- Status badges: monospace text after an upright bar, like a terminal cursor ---- */
+.cb-badge{display:inline-flex;align-items:center;gap:6px;padding:3px 8px 3px 7px;border-radius:5px;font-size:11px;font-weight:600;line-height:15px;white-space:nowrap}
+.cb-badge::before{content:'';flex:none;width:3px;height:12px;background:var(--bar)}
+.cb-badge-good{--bar:var(--cb-up-bar);background:var(--cb-up-soft);color:var(--cb-up)}
+.cb-badge-warn{--bar:var(--cb-warn-bar);background:var(--cb-warn-soft);color:var(--cb-warn)}
+.cb-badge-bad{--bar:var(--cb-down-bar);background:var(--cb-down-soft);color:var(--cb-down)}
+.cb-badge-neutral{--bar:var(--cb-neutral-bar);background:var(--cb-well);color:var(--cb-muted)}
+@media (prefers-reduced-motion:no-preference){.cb-badge-blink::before{animation:cb-blink 1s step-end infinite}}
+@keyframes cb-blink{50%{opacity:0}}
+
+/* ---- Theme switch: moon left, sun right, and a circle that slides behind the active one ---- */
+.cb-switch{position:relative;isolation:isolate;display:grid;grid-template-columns:28px 28px;flex:none;place-items:center;height:36px;padding:0 4px;border-radius:999px;background:var(--cb-surface);box-shadow:inset 0 0 0 1px var(--cb-line-2);color:var(--cb-muted);transition:background-color .2s}
+.cb-switch:hover{background:var(--cb-raised-hover)}
+.cb-switch::before{content:'';position:absolute;z-index:-1;top:4px;left:4px;width:28px;height:28px;border-radius:50%;background:var(--cb-pill);transform:translateX(28px);transition:transform .25s ease}
+.cb-switch[aria-checked="true"]::before{transform:none}
+.cb-switch::after{content:'';position:absolute;inset:-4px 0} /* makes the touch area 44px tall */
+.cb-switch svg{transition:color .25s}
+.cb-switch[aria-checked="true"] svg:first-child,.cb-switch[aria-checked="false"] svg:last-child{color:var(--cb-on-pill)}
+@media (prefers-reduced-motion:reduce){.cb-switch::before,.cb-switch svg{transition:none}}
 
 /* ---- Buttons and inputs ---- */
 .cb-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:40px;padding:0 16px;border-radius:999px;background:var(--cb-raised);box-shadow:inset 0 0 0 1px var(--cb-line-2);font-weight:600;font-size:13.5px;white-space:nowrap;transition:background-color .2s,color .2s}

@@ -1,4 +1,3 @@
-import { ShieldX } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { fetchQuality, fetchResearchQuestion } from '../api'
 import { Donut } from '../components/charts/Donut'
@@ -10,8 +9,8 @@ import { Panel } from '../components/ui/Panel'
 import { formatNumber, formatPercent } from '../format'
 import type { DateShiftCheck, QualityResponse, ResearchQuestionResponse } from '../types'
 
-const SHIFT_CHECK: Record<DateShiftCheck['status'], { tone: BadgeTone; label: string }> = {
-  passed: { tone: 'good', label: 'Passed: same answer with and without shifting' },
+const SHIFT_CHECK: Record<DateShiftCheck['status'], { tone: BadgeTone; label: string; note?: string }> = {
+  passed: { tone: 'good', label: 'Passed', note: 'same answer with and without shifting' },
   skipped: { tone: 'warn', label: 'Skipped (--no-shift)' },
   not_run: { tone: 'neutral', label: 'Not run' },
 }
@@ -82,6 +81,7 @@ export function OverviewScreen() {
           <div className="mt-5 flex flex-wrap items-center gap-2.5">
             <span className="cb-muted text-[13px]">Date shift check</span>
             <Badge tone={shift.tone}>{shift.label}</Badge>
+            {shift.note && <span className="cb-muted text-[13px]">{shift.note}</span>}
           </div>
         </div>
         {research.status === 'ok' && research.count !== undefined ? (
@@ -93,9 +93,7 @@ export function OverviewScreen() {
           </p>
         ) : (
           <div className="max-w-xs">
-            <Badge tone="bad">
-              <ShieldX size={14} aria-hidden="true" /> Refused
-            </Badge>
+            <Badge tone="bad">Refused</Badge>
             <p className="mt-2">{research.reason}</p>
           </div>
         )}
