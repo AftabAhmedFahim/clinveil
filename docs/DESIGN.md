@@ -1,48 +1,30 @@
-# ClinVeil: One-Page Design Document
+# ClinVeil: Design Document
 
-> Skeleton created in Phase 0. Fill in after implementation is complete.
+## Problem and Answer
 
-## Problem and Research Question
+How many patients aged 18+ when starting metformin, with type 2 diabetes, had at least one HbA1c above 5.7% after their first metformin date? On the synthetic Coherent Data Set (MITRE, CC BY 4.0), ClinVeil returns **`66`**.
 
-How many patients aged 18 or over when they started metformin, with type 2 diabetes, had at least one HbA1c above 5.7% after their first metformin date?
+## Design
 
-## Architecture
+```
+CSVs -> ingest (text, BLAKE2b dedup) -> validate -> normalize -> privacy (HMAC + shift)
+     -> DuckDB (:memory: -> build/clinveil.duckdb) -> FastAPI (127.0.0.1) -> React UI
+```
 
-(To be completed: pipeline stages, de-identification, DuckDB store, query API, React dashboard.)
+One module per job in `clinveil/` (`config`, `ingest`, `validate`, `normalize`, `privacy`, `store`, `queries`, `report`, `api`, `cli`). FastAPI serves the built React + TypeScript + Tailwind dashboard (Overview, Query, Data quality, Safety) with no CDNs or patient-level endpoints.
 
-## Data Rules and Validation
+**Correctness:** Every file verifies `read = kept + rejected + removed`. On the official set: `1,891,032` read = `1,889,783` kept + `0` rejected + `1,249` duplicate observations removed; `70` `stop_before_start` rows cleared `stop_date` and flagged; `214` medication and `2,081` observation `after_death` rows were kept and flagged. Bad `STOP`/`DEATHDATE` values clear that field instead of dropping valid starts. Timestamps keep written calendar dates (no timezone conversion). Combination drugs keep every ingredient, any `metformin` text emits a `metformin` row (`0` unmapped), and multi-unit LOINC codes convert to one unit (`4548-4` → `%`). Because shifting can move a leap day across a birthday, `age_at_start` is computed in completed years from original dates before shifting; runs abort if pre- and post-shift answers differ. Independent stdlib-only checker `scripts/verify_answer.py` also returns **`66`**.
 
-(To be completed: date handling, drug ingredient mapping, unit conversion, rejection log.)
+**Privacy:** An allowlist drops names, addresses, SSN, licence, passport, coordinates, encounter IDs, and costs. Patient IDs become `P_` + truncated HMAC-SHA256; rejections store `(file, row_number, reason, pid)` only. Date shifting applies one non-zero HMAC offset (`-180..+180` days) across all five tables in `:memory:`, so no original dates hit disk. FastAPI opens DuckDB read-only, validates strict Pydantic schemas, parameterizes SQL, and routes all counts through `apply_min_count`, refusing `0–9` identically with no number. An all-column leak audit against all four CSVs found `0` matches; `python -m clinveil break` passes `5/5` scenarios on made-up fixtures.
 
-## Privacy and Safety
+## Limits
 
-(To be completed: allowlist, HMAC pseudonymization, date shifting and age trap, minimum-count refusal of `< 10`.)
+Minimum-count suppression **does not prevent differencing attacks**. Here, `44054006` + `metformin` + `HbA1c > 5.7` returns **`70`**, and the research question returns **`66`**. Subtracting them (`70 - 66 = 4`) isolates **4 patients**. Defences: fixed threshold bands, blocking overlapping queries whose set differs by under 10, rounding/differential privacy noise, rate limits, and audit logs. Drug/unit maps reflect the Coherent Data Set profile.
 
-### Differencing Risk
+## What Was Left Out
 
-ClinVeil enforces a minimum count of 10 on every individual query response, refusing counts 0–9 with the same message and no number. **ClinVeil does not prevent differencing attacks.** Two allowed queries whose cohorts overlap can be subtracted to learn about fewer than 10 patients.
+Login/accounts, cloud hosting, patient-level views, an in-app LLM, and differencing defences were omitted to keep this 24-hour local prototype small, auditable, and strictly count-only.
 
-**Concrete example from this dataset:**
-- Query A (`POST /api/query/count` with `diagnosis_code="44054006"`, `drug="metformin"`, `lab={"code":"4548-4","op":">","value":5.7}`): returns **`70`** (allowed, since 70 ≥ 10).
-- Query B (`GET /api/research-question`, adding age ≥ 18 at first metformin start and HbA1c strictly after the first metformin date): returns **`66`** (allowed, since 66 ≥ 10).
-- Subtracting Query A minus Query B (`70 - 66 = 4`) isolates **4 patients** who match the diagnosis, metformin, and elevated HbA1c filters but failed the age-at-start or post-initiation timing condition.
+## AI Log
 
-The same attack works on numeric thresholds (for example, `HbA1c > 5.7` minus `HbA1c > 5.8`).
-
-**How we could defend against it:**
-- Restrict lab filters to fixed threshold bands rather than arbitrary cutoffs.
-- Track previous queries per session/user and refuse a new query whose matching patient set differs from an earlier result by fewer than 10 patients.
-- Apply rounded buckets or calibrated noise (differential privacy) so exact subtraction cannot recover small differences.
-- Add query rate limits and audit logging of query patterns (without storing patient rows).
-
-## Bad Input Tests
-
-(To be completed: summary of scenarios and actual pipeline responses.)
-
-## Limits and What Was Left Out
-
-(To be completed.)
-
-## AI Log Summary
-
-See [AI_LOG.md](../AI_LOG.md).
+Claude handled planning, review, and `scripts/verify_answer.py`; Gemini in Antigravity wrote code, tests, UI, and docs. Fixed mistakes: rules wrongly rejecting bad `STOP`/`DEATHDATE` rows, an initial leak check skipping some text columns, and `.gitignore` hiding `tests/fixtures/bad_inputs/*.csv`. Details: [AI_LOG.md](../AI_LOG.md).
