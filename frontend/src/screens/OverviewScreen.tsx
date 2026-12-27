@@ -1,7 +1,20 @@
+import { ShieldX } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { fetchQuality, fetchResearchQuestion } from '../api'
-import { Badge, EmptyState, ErrorState, formatNumber, LoadingState } from '../components/States'
-import type { QualityResponse, ResearchQuestionResponse } from '../types'
+import { Donut } from '../components/charts/Donut'
+import { Gauge } from '../components/charts/Gauge'
+import { FileTable } from '../components/FileTable'
+import { Badge, type BadgeTone, EmptyState, ErrorState, LoadingState } from '../components/States'
+import { Land } from '../components/ui/Land'
+import { Panel } from '../components/ui/Panel'
+import { formatNumber, formatPercent } from '../format'
+import type { DateShiftCheck, QualityResponse, ResearchQuestionResponse } from '../types'
+
+const SHIFT_CHECK: Record<DateShiftCheck['status'], { tone: BadgeTone; label: string }> = {
+  passed: { tone: 'good', label: 'Passed: same answer with and without shifting' },
+  skipped: { tone: 'warn', label: 'Skipped (--no-shift)' },
+  not_run: { tone: 'neutral', label: 'Not run' },
+}
 
 interface OverviewData {
   research: ResearchQuestionResponse
@@ -36,144 +49,113 @@ export function OverviewScreen() {
     return (
       <EmptyState
         title="No pipeline output yet"
-        description="Run `python -m clinveil run --data <folder>` to build the clean store and populate the overview."
+        description={
+          <>
+            Run <code>python -m clinveil run --data &lt;folder&gt;</code> to build the clean store.
+          </>
+        }
       />
     )
   }
 
   const { research, quality } = data
-  const totals = quality.files.reduce(
-    (acc, f) => ({
-      read: acc.read + f.read,
-      kept: acc.kept + f.kept,
-      rejected: acc.rejected + f.rejected,
-      removed: acc.removed + f.removed,
-    }),
-    { read: 0, kept: 0, rejected: 0, removed: 0 },
-  )
-
-  const shift = research.date_shift_check
-  const shiftTone = shift.status === 'passed' ? 'emerald' : shift.status === 'skipped' ? 'amber' : 'slate'
-  const shiftLabel =
-    shift.status === 'passed'
-      ? 'Passed — shifted matches unshifted'
-      : shift.status === 'skipped'
-        ? 'Skipped (--no-shift)'
-        : 'Not run'
+  const sum = (key: 'read' | 'kept' | 'rejected' | 'removed') =>
+    quality.files.reduce((total, file) => total + file[key], 0)
+  const read = sum('read')
+  const kept = sum('kept')
+  const rejected = sum('rejected')
+  const removed = sum('removed')
+  const shift = SHIFT_CHECK[research.date_shift_check.status]
 
   return (
-    <div className="space-y-6">
-      <section className="rounded-xl border border-slate-200 border-l-4 border-l-teal-700 bg-white p-6 shadow-xs">
-        <div className="flex flex-wrap items-start justify-between gap-6">
-          <div className="max-w-2xl">
-            <div className="text-xs font-semibold tracking-wider text-teal-700 uppercase">
-              Research Question
-            </div>
-            <h2 className="mt-2 text-lg leading-snug font-medium text-slate-900">
-              {research.question}
-            </h2>
-            <div className="mt-4 flex flex-wrap items-center gap-2.5">
-              <span className="text-xs font-medium text-slate-500">Date shift check:</span>
-              <Badge tone={shiftTone}>{shiftLabel}</Badge>
-            </div>
-          </div>
-
-          <div className="min-w-[190px] rounded-lg border border-slate-200 bg-slate-50 px-5 py-4 text-right">
-            <div className="text-xs font-medium text-slate-500">Distinct patients</div>
-            {research.status === 'ok' && research.count !== undefined ? (
-              <div className="mt-1 text-4xl font-semibold tracking-tight text-slate-900 tabular-nums">
-                {formatNumber(research.count)}
-              </div>
-            ) : (
-              <div className="mt-2">
-                <Badge tone="rose">Refused (&lt; 10)</Badge>
-                <p className="mt-1.5 text-xs text-slate-600">{research.reason}</p>
-              </div>
-            )}
+    <div className="grid grid-cols-12 gap-4">
+      {/* The answer has no entrance animation and no count-up: it is readable at once. */}
+      <section
+        aria-label="Research question"
+        className="cb-hero col-span-12 flex flex-wrap items-center justify-between gap-x-10 gap-y-6 p-6 sm:p-8"
+      >
+        <div className="min-w-0 flex-[1_1_320px]">
+          <p className="cb-muted text-[13px] font-semibold">Research question</p>
+          <h2 className="mt-2 max-w-3xl text-xl leading-snug font-semibold tracking-[-0.01em] sm:text-2xl">
+            {research.question}
+          </h2>
+          <div className="mt-5 flex flex-wrap items-center gap-2.5">
+            <span className="cb-muted text-[13px]">Date shift check</span>
+            <Badge tone={shift.tone}>{shift.label}</Badge>
           </div>
         </div>
+        {research.status === 'ok' && research.count !== undefined ? (
+          <p className="lg:text-right">
+            <b className="block text-[72px] leading-none font-semibold tracking-[-0.04em] sm:text-[96px]">
+              {formatNumber(research.count)}
+            </b>
+            <span className="cb-muted mt-2 block">distinct patients</span>
+          </p>
+        ) : (
+          <div className="max-w-xs">
+            <Badge tone="bad">
+              <ShieldX size={14} aria-hidden="true" /> Refused
+            </Badge>
+            <p className="mt-2">{research.reason}</p>
+          </div>
+        )}
       </section>
 
-      <section className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <StatCard label="Rows read" value={totals.read} accent="slate" />
-        <StatCard label="Rows kept" value={totals.kept} accent="teal" />
-        <StatCard label="Rejected" value={totals.rejected} accent="rose" />
-        <StatCard label="Removed (duplicates)" value={totals.removed} accent="amber" />
+      <section aria-label="Row totals" className="col-span-12 grid grid-cols-2 gap-4 max-sm:gap-2.5 xl:grid-cols-4">
+        <Tile order={0} tone="cb-sky" label="Rows read" value={read} note={`from ${quality.files.length} files`} />
+        <Tile order={1} tone="cb-mint" label="Rows kept" value={kept} note={`${formatPercent(kept, read)} of rows read`} />
+        <Tile order={2} tone="cb-lemon" label="Rows rejected" value={rejected} note="failed a validation rule" />
+        <Tile order={3} tone="cb-coral" label="Rows removed" value={removed} note="exact duplicates" />
       </section>
 
-      <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
-        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
-          <h3 className="text-sm font-semibold text-slate-900">Pipeline summary by file</h3>
-          <span className="text-xs text-slate-500">Aggregate counts only</span>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-slate-200 text-sm">
-            <thead className="bg-slate-50 text-left text-xs font-medium text-slate-500 uppercase">
-              <tr>
-                <th className="px-5 py-2.5">File</th>
-                <th className="px-5 py-2.5 text-right">Read</th>
-                <th className="px-5 py-2.5 text-right">Kept</th>
-                <th className="px-5 py-2.5 text-right">Rejected</th>
-                <th className="px-5 py-2.5 text-right">Removed</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {quality.files.map((file) => (
-                <tr key={file.file} className="hover:bg-slate-50/70">
-                  <td className="px-5 py-2.5 font-mono text-xs text-slate-800">{file.file}</td>
-                  <td className="px-5 py-2.5 text-right tabular-nums text-slate-700">
-                    {formatNumber(file.read)}
-                  </td>
-                  <td className="px-5 py-2.5 text-right tabular-nums font-medium text-teal-800">
-                    {formatNumber(file.kept)}
-                  </td>
-                  <td className="px-5 py-2.5 text-right tabular-nums text-slate-700">
-                    {formatNumber(file.rejected)}
-                  </td>
-                  <td className="px-5 py-2.5 text-right tabular-nums text-slate-700">
-                    {formatNumber(file.removed)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
+      <Panel title="Rows kept" order={1} className="col-span-12 lg:col-span-5 xl:col-span-4">
+        <Gauge label="of rows kept" part={kept} total={read} />
+      </Panel>
+      <Panel
+        title="Rows read per file"
+        description="Slices are true to scale, so a very small file can be hard to see."
+        order={2}
+        className="col-span-12 lg:col-span-7 xl:col-span-8"
+      >
+        <Donut
+          totalLabel="rows read"
+          parts={quality.files.map((file) => ({ label: file.file, value: file.read }))}
+        />
+      </Panel>
 
-      <section className="rounded-xl border border-slate-200 bg-white px-5 py-4 text-xs text-slate-600">
-        <span className="font-semibold text-slate-800">Privacy controls active:</span> Column
-        allowlist drops names, addresses, SSN, licence, passport, coordinates, and encounter IDs.
-        Patient IDs use HMAC-SHA256 pseudonyms, counts under 10 are suppressed, and no endpoint
-        returns patient-level rows.
-      </section>
+      <Panel title="Row counts by file" order={3} flush className="col-span-12">
+        <FileTable files={quality.files} />
+      </Panel>
+
+      <p className="cb-muted col-span-12 px-1 text-[13px]">
+        <b className="font-semibold text-[var(--cb-text)]">Privacy controls:</b> the column allowlist drops
+        names, addresses, SSN, licence, passport, coordinates and encounter IDs. Patient IDs become
+        HMAC-SHA256 pseudonyms, counts under 10 are refused, and no endpoint returns patient-level rows.
+      </p>
     </div>
   )
 }
 
-function StatCard({
+function Tile({
+  order,
+  tone,
   label,
   value,
-  accent,
+  note,
 }: {
+  order: number
+  tone: 'cb-sky' | 'cb-mint' | 'cb-lemon' | 'cb-coral'
   label: string
   value: number
-  accent: 'slate' | 'teal' | 'rose' | 'amber'
+  note: string
 }) {
-  const valueClass =
-    accent === 'teal'
-      ? 'text-teal-800'
-      : accent === 'rose' && value > 0
-        ? 'text-rose-700'
-        : accent === 'amber' && value > 0
-          ? 'text-amber-700'
-          : 'text-slate-900'
-
   return (
-    <div className="rounded-xl border border-slate-200 bg-white px-5 py-4 shadow-xs">
-      <div className="text-xs font-medium text-slate-500">{label}</div>
-      <div className={`mt-1.5 text-2xl font-semibold tracking-tight tabular-nums ${valueClass}`}>
+    <Land order={order} label={label} className={`cb-tile ${tone} min-w-0 p-5 max-sm:p-4`}>
+      <h2 className="cb-muted text-[13px] font-semibold">{label}</h2>
+      <p className="mt-2 text-[28px] leading-tight font-semibold tracking-[-0.025em] max-sm:text-[22px]">
         {formatNumber(value)}
-      </div>
-    </div>
+      </p>
+      <p className="cb-muted mt-1 text-[13px]">{note}</p>
+    </Land>
   )
 }

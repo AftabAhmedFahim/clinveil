@@ -65,7 +65,7 @@ A truthful record of the AI tools used, what they did, what they got wrong, and 
 
 ### Phase 7: Pre-submission review and fixes
 
-- **What the AI did (Claude):** One session reviewed the whole repo without changing it. It repeated the answer with its own SQL (`66`), ran made-up edge cases, and reported 3 blockers, 10 "should fix" items and some minor ones. The author then decided what to fix and set the rules, including the globulin cut-off of 10. A second session made the changes and added `tests/test_review_fixes.py`.
+- **What the AI did (Claude):** One session reviewed the whole repo without changing it. It repeated the answer with its own SQL (`66`), ran made-up edge cases, and reported 3 blockers, 10 "should fix" items and some minor ones. The author then decided what to fix and set the rules. The globulin cut-off of 10 was suggested by Claude in a separate planning chat; the author approved it and passed it on. A second session made the changes and added `tests/test_review_fixes.py`.
 - **What the earlier work got wrong (found by the review):**
   1. Globulin was stored 10 times too small (median 0.27). The pipeline trusted the `g/L` label on 12,773 rows whose values only make sense in `g/dL`.
   2. 27,443 unit changes were made but never reported, although the task asks for rows affected per rule. Date, drug name and blank value changes were not counted either.
@@ -78,9 +78,29 @@ A truthful record of the AI tools used, what they did, what they got wrong, and 
 
 ### Phase 7 follow-up: total protein and unit reporting
 
-- **What the AI did (Claude):** While fixing globulin, it noticed that total protein (`2885-2`) also had an impossible median (68.6 g/dL) and reported it without changing it. The author approved a fix and set the cut-off of 20. Claude then added `unit_rescaled`, checked the evidence (all 12,773 rows share a panel with a mislabelled globulin row), and compared the median of every other numeric lab with its unit.
+- **What the AI did (Claude):** While fixing globulin, it noticed that total protein (`2885-2`) also had an impossible median (68.6 g/dL) and reported it without changing it. Claude suggested a fix with a cut-off of 20 in the separate planning chat; the author approved it and passed it on. Claude then added `unit_rescaled`, checked the evidence (all 12,773 rows share a panel with a mislabelled globulin row), and compared the median of every other numeric lab with its unit.
 - **What it got wrong:**
   1. The pre-submission review found the globulin problem but missed total protein.
-  2. The Phase 7 fix reported 14,670 rows as `unit_converted`. The author asked whether their numbers had changed. None had, so the name was misleading.
+  2. The Phase 7 fix reported 14,670 rows as `unit_converted`. Claude, in the separate planning chat, questioned whether their numbers had changed, and the author passed the question on. None had, so the name was misleading.
 - **Changed:** Total protein's median went from 68.6 to 7.03 g/dL. The 14,670 rows are now `unit_renamed`, and `unit_converted` is only for changed numbers (0 rows in the official data). The dashboard explains each rule. The answer is still `66`.
 - **Rejected or left alone:** Other doubtful labs, such as platelet distribution width, are listed in the README and were not changed.
+
+### Frontend redesign
+
+- **What the AI did (Claude):** Rebuilt the dashboard in the style of Corbel by Code And Chill (MIT), a sales dashboard the author chose, and added a Settings page. Added `motion` and `lucide-react`. No Python, API or test files changed. Checked every screen in headless Chrome in 4 palettes and both themes, with scripts for contrast, page width from 390 to 1920 px, keyboard use, and mocked error, empty and refused states.
+- **What it got wrong (found by its own checks and screenshots, then fixed):**
+  1. The background kept moving with reduced motion on. The rule copied from Corbel was too weak to apply.
+  2. Muted text and the "Passed" badge were below 4.5:1 contrast in some palettes.
+  3. The heatmap text said "darker" means more rows, which is false in dark themes.
+  4. The first dropdown arrow fix left a visible seam, and the gauge showed a stray dot while drawing.
+- **Changed from Corbel:** The gauge shows two decimals (99.93%, not 100%). The heatmap uses a log scale and marks "0" and "not reported" differently. The donut has no gaps, because a gap would hide `patients.csv` (0.19%).
+- **Rejected:** Count-up numbers, trends, sparklines, scores, sample data, the external font and all sales features.
+
+### Frontend redesign follow-up
+
+- **What the author asked for:** Only the sage palette, a plain white or black background, no Settings page, no left dock, the theme button in the top bar, and clearer donut colours.
+- **What the AI did (Claude):** Removed the other three palettes, the palette picker, the Settings page, the dock and the moving background. An old `/settings` link now opens Overview. Cards became neutral with a visible border. No Python, API or test files changed.
+- **What it got wrong:**
+  1. In the first redesign, `patients.csv` and `conditions.csv` were two similar greens in the donut. They are now purple and gold.
+  2. Its first new purple was too close to the `observations.csv` green for red-green colour blindness in light theme. A colour check caught it and it was made brighter.
+  3. The Phase 7 entries above credited the author with ideas that came from Claude in a separate planning chat. The author pointed this out and they were corrected.

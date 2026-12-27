@@ -1,14 +1,113 @@
 @import "tailwindcss";
 
-@layer base {
-  body {
-    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-    background-color: #f6f8f9;
-    color: #0f172a;
-    -webkit-font-smoothing: antialiased;
-  }
+/* Colour tokens, tiles and cards are adapted from
+   Corbel by Code And Chill (MIT)
+   https://21st.dev/@codeandchill/components/corbel-sales-dashboard
 
-  code, pre, .font-mono {
-    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
-  }
+   <html data-theme> selects one of the two token sets below. The page and its
+   cards are neutral; sage is used for tiles, charts, badges and the hero. */
+
+:root{
+  /* page, cards and lines */
+  --cb-bg:#ffffff;--cb-surface:#f5f5f5;--cb-raised:#ffffff;--cb-raised-hover:#ebebeb;
+  --cb-band:rgba(0,0,0,.045);--cb-well:rgba(0,0,0,.06);--cb-line:rgba(0,0,0,.1);--cb-line-2:rgba(0,0,0,.2);
+  --cb-shadow-pop:0 16px 40px -14px rgba(0,0,0,.35),0 2px 6px rgba(0,0,0,.1);
+  --cb-text:#14202a;--cb-muted:#4c5a65;
+  --cb-pill:#14202a;--cb-on-pill:#f3f7f8;--cb-bar:#14202a;--cb-on-bar:#f3f7f8;
+  /* sage */
+  --cb-primary:#2f6b4f;--cb-hero:#234a3a;
+  --cb-sky:#bfe0c4;--cb-mint:#a9dcc6;--cb-lemon:#ece2a8;--cb-coral:#e9c9a7;
+  --cb-heat-0:#e5ebe3;--cb-heat-1:#cfe5d6;--cb-heat-2:#9fcbb0;--cb-heat-3:#5f9e7c;--cb-heat-4:#2f6b4f;
+  /* donut: patients, conditions, medications, observations */
+  --cb-file-1:#b8479b;--cb-file-2:#b5820f;--cb-file-3:#569572;--cb-file-4:#2f6b4f;
+  /* status */
+  --cb-up:#22735c;--cb-up-soft:#d5eee4;--cb-down:#b1412a;--cb-down-soft:#f8e1da;
+  --cb-warn:#85580a;--cb-warn-soft:#f5ead2;
+  color-scheme:light;color:var(--cb-text);background-color:var(--cb-bg);
+  font-family:'Segoe UI Variable Display','Segoe UI','Helvetica Neue',ui-sans-serif,system-ui,-apple-system,sans-serif;
+  font-size:14px;font-weight:500;line-height:1.45;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;
+}
+:root[data-theme="dark"]{
+  --cb-bg:#000000;--cb-surface:#161616;--cb-raised:#242424;--cb-raised-hover:#333333;
+  --cb-band:rgba(255,255,255,.06);--cb-well:rgba(255,255,255,.08);--cb-line:rgba(255,255,255,.12);--cb-line-2:rgba(255,255,255,.22);
+  --cb-shadow-pop:0 16px 40px -14px #000,0 0 0 1px rgba(255,255,255,.16);
+  --cb-text:#e8eef1;--cb-muted:#bcc7ce;
+  --cb-pill:#e8eef1;--cb-on-pill:#0f171c;--cb-bar:#363636;--cb-on-bar:#e8eef1;
+  --cb-primary:#8fd1ad;--cb-hero:#2a5845;
+  --cb-heat-0:#151d18;--cb-heat-1:#1d3a2b;--cb-heat-2:#295c43;--cb-heat-3:#3f8d64;--cb-heat-4:#8fd1ad;
+  --cb-file-1:#d98cc8;--cb-file-2:#e7b93c;--cb-file-3:#3f8d64;--cb-file-4:#a3dcbd;
+  --cb-up:#8adfc3;--cb-up-soft:rgba(111,211,176,.13);--cb-down:#f7a792;--cb-down-soft:rgba(242,147,124,.13);
+  --cb-warn:#e8bd62;--cb-warn-soft:rgba(232,189,98,.13);
+  color-scheme:dark;
+}
+
+@layer base{
+  html{scroll-padding-block:96px} /* keeps focused items clear of the top bar and bottom bar */
+  body{min-height:100dvh}
+  button{cursor:pointer}
+  button:disabled{cursor:not-allowed}
+  code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;font-size:.92em}
+  :focus-visible{outline:2px solid var(--cb-text);outline-offset:2px}
+  ::selection{background:var(--cb-sky);color:#14202a}
+}
+
+@layer components{
+.cb-muted{color:var(--cb-muted)}
+.cb-well{background:var(--cb-well)}
+
+/* ---- Surfaces: bordered card, solid tiles, and the deep hero tile ---- */
+.cb-pane{position:relative;min-width:0;border-radius:22px;background:var(--cb-surface);box-shadow:inset 0 0 0 1px var(--cb-line-2)}
+/* A solid tile re-points the tokens its contents read, so text stays readable on it. */
+.cb-tile{
+  --cb-text:#14202a;--cb-muted:rgba(20,32,42,.84);
+  color:var(--cb-text);border-radius:22px;
+}
+.cb-sky{background:var(--cb-sky)}
+.cb-mint{background:var(--cb-mint)}
+.cb-lemon{background:var(--cb-lemon)}
+.cb-coral{background:var(--cb-coral)}
+.cb-hero{
+  --cb-text:#f3f7f8;--cb-muted:rgba(243,247,248,.78);--cb-well:rgba(255,255,255,.12);
+  --cb-up:#cdf7e9;--cb-up-soft:rgba(143,227,196,.16);--cb-down:#ffddd4;--cb-down-soft:rgba(255,179,161,.16);
+  --cb-warn:#f7dfa9;--cb-warn-soft:rgba(240,207,134,.16);
+  color:var(--cb-text);background:var(--cb-hero);border-radius:22px;
+}
+
+/* ---- Buttons and inputs ---- */
+.cb-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:40px;padding:0 16px;border-radius:999px;background:var(--cb-raised);box-shadow:inset 0 0 0 1px var(--cb-line-2);font-weight:600;font-size:13.5px;white-space:nowrap;transition:background-color .2s,color .2s}
+.cb-btn:hover{background:var(--cb-raised-hover)}
+.cb-btn:disabled{opacity:.6}
+.cb-btn-ink{background:var(--cb-pill);color:var(--cb-on-pill);box-shadow:none}
+.cb-btn-ink:hover{background:color-mix(in srgb,var(--cb-pill) 84%,var(--cb-primary))}
+.cb-btn-ghost{background:transparent;box-shadow:none;color:var(--cb-muted)}
+.cb-btn-ghost:hover{background:var(--cb-well);color:var(--cb-text)}
+.cb-input{width:100%;height:42px;padding:0 14px;border:0;border-radius:14px;background:var(--cb-raised);box-shadow:inset 0 0 0 1px var(--cb-line-2);color:var(--cb-text);font:inherit;transition:box-shadow .2s}
+/* The arrow is drawn with two gradients in the text colour, so it follows the theme. */
+select.cb-input{appearance:none;padding-right:36px;text-overflow:ellipsis;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(-45deg,transparent 50%,currentColor 50%);background-position:right 19px center,right 14px center;background-size:5px 5px;background-repeat:no-repeat}
+.cb-input option{background:var(--cb-raised);color:var(--cb-text)}
+.cb-input::placeholder{color:var(--cb-muted)}
+.cb-input:disabled{opacity:.6;cursor:not-allowed}
+@media (max-width:767.98px){.cb-input{font-size:16px}} /* below 16px, iOS zooms the page on focus */
+
+/* ---- Tables ---- */
+.cb-table{width:100%;border-collapse:collapse;font-size:13.5px;text-align:left}
+.cb-table th,.cb-table td{padding:11px 14px;border-bottom:1px solid var(--cb-line)}
+.cb-table :is(th,td):first-child{padding-left:20px}
+.cb-table :is(th,td):last-child{padding-right:20px}
+.cb-table thead th{padding-block:10px;background:var(--cb-band);color:var(--cb-muted);font-size:12px;font-weight:600;white-space:nowrap}
+.cb-table tbody th{font-weight:600}
+.cb-table tbody tr{transition:background-color .15s}
+.cb-table tbody tr:hover{background:var(--cb-band)}
+.cb-table tbody tr:last-child>*{border-bottom:0}
+.cb-table .num{text-align:right;white-space:nowrap}
+
+/* ---- Heatmap: "not reported" is hatched, so it never looks like a zero ---- */
+.cb-hatch{background:repeating-linear-gradient(-45deg,var(--cb-line-2) 0 1.5px,transparent 1.5px 6px)}
+.cb-tip{background:var(--cb-pill);color:var(--cb-on-pill);box-shadow:var(--cb-shadow-pop)}
+
+/* ---- Bottom bar (below 1024px) ---- */
+.cb-bar-btn{position:relative;display:grid;place-items:center;width:48px;height:44px;border-radius:999px;transition:background-color .2s}
+.cb-bar-btn:hover,.cb-bar-btn[aria-current="page"]{background:rgba(255,255,255,.16)}
+.cb-bar-btn:focus-visible{outline-color:var(--cb-on-bar);outline-offset:-2px}
+.cb-bar-btn[aria-current="page"]::after{content:'';position:absolute;left:50%;bottom:4px;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:var(--cb-on-bar)}
 }

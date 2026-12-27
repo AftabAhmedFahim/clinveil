@@ -167,6 +167,10 @@ The script is short and separate on purpose, so a pipeline bug cannot hide in it
 - [PLAN.md](PLAN.md) — hackathon timeline and scope
 - [REVIEW.md](REVIEW.md) — review checklist
 
+## Design Credit
+
+The dashboard's look, colour tokens and several components are adapted from [Corbel by Code And Chill](https://21st.dev/@codeandchill/components/corbel-sales-dashboard) (MIT). Each adapted file says so at the top. Its sales features and sample data are not used. The dashboard has four screens (Overview, Query, Data quality, Safety), one sage palette, and a light or dark theme that the browser remembers.
+
 ## Data Credit
 
 Data used during development and verification is the **Coherent Data Set**, created by **MITRE** and licensed under **Creative Commons Attribution 4.0 International (CC BY 4.0)**. All test CSVs under `tests/fixtures/` are small made-up fixtures created for this project.

@@ -2,7 +2,7 @@
 
 ## Stack
 - Python 3.11+, DuckDB, FastAPI, Uvicorn, pytest
-- Frontend: React, Vite, TypeScript, Tailwind CSS. FastAPI serves the built files.
+- Frontend: React, Vite, TypeScript, Tailwind CSS, Motion (animation), lucide-react (icons). FastAPI serves the built files.
 - No external services or network calls at run time
 
 ## Flow
@@ -145,6 +145,8 @@ Two allowed counts can be subtracted to learn about fewer than 10 people, for ex
 2. **Query:** pick diagnosis, drug or lab filter; show count or refusal
 3. **Data quality:** rows affected per file and rule
 4. **Safety:** each bad input, expected result, actual result
+
+A button in the top bar switches between light and dark theme. The choice is saved in the browser only.
 
 Every screen needs loading, empty and error states. No patient-level data anywhere.
 
