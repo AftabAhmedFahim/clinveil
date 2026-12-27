@@ -1,7 +1,4 @@
-"""Command-line interface for ClinVeil.
-
-Phase 0 stub: defines all planned commands without business logic.
-"""
+"""Command-line interface for ClinVeil."""
 
 import argparse
 import sys
@@ -9,6 +6,9 @@ from pathlib import Path
 from typing import Sequence
 
 from clinveil.config import DEFAULT_OUT_DIR
+from clinveil.queries import get_research_question_result
+from clinveil.report import format_run_summary
+from clinveil.store import run_pipeline
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -22,7 +22,11 @@ def build_parser() -> argparse.ArgumentParser:
     run_parser = subparsers.add_parser("run", help="Ingest, clean, de-identify, and store CSVs.")
     run_parser.add_argument("--data", type=Path, required=True, help="Folder containing input CSV files.")
     run_parser.add_argument("--out", type=Path, default=DEFAULT_OUT_DIR, help="Output folder (default: build).")
-    run_parser.add_argument("--no-shift", action="store_true", help="Skip patient date shifting.")
+    run_parser.add_argument(
+        "--no-shift",
+        action="store_true",
+        help="Skip patient date shifting (date shifting is added in Phase 4).",
+    )
 
     answer_parser = subparsers.add_parser("answer", help="Print the research question answer.")
     answer_parser.add_argument("--out", type=Path, default=DEFAULT_OUT_DIR, help="Output folder (default: build).")
@@ -39,5 +43,28 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> int:
     """Parse CLI arguments and dispatch to the requested subcommand."""
     args = build_parser().parse_args(argv)
-    print(f"Command '{args.command}' is not implemented yet (Phase 0 stub).", file=sys.stderr)
+
+    if args.command == "run":
+        try:
+            result = run_pipeline(data_dir=args.data, out_dir=args.out)
+        except (FileNotFoundError, ValueError) as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            return 1
+        print(format_run_summary(result.stats, result.unmapped_descriptions))
+        print(f"\nClean store written to: {result.db_path}")
+        return 0
+
+    if args.command == "answer":
+        try:
+            result = get_research_question_result(args.out)
+        except FileNotFoundError as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            return 1
+        if result["status"] == "ok":
+            print(result["count"])
+            return 0
+        print(result["reason"], file=sys.stderr)
+        return 1
+
+    print(f"Command '{args.command}' is not implemented yet.", file=sys.stderr)
     return 1

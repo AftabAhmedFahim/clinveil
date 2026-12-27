@@ -50,7 +50,13 @@ README.md  AI_LOG.md  requirements.txt  .gitignore
 | medications.csv | 371,210 | drugs (RxNorm), start and stop times |
 | observations.csv | 1,480,409 | labs (LOINC), values, units |
 
-`PATIENT` matches `patients.Id`. Column names beyond those in the task must be read from the real headers, not assumed. A missing required column stops the run with a clear message.
+Real CSV headers (inspected in Phase 0):
+- `patients.csv`: `Id`, `BIRTHDATE`, `DEATHDATE`, `SSN`, `DRIVERS`, `PASSPORT`, `PREFIX`, `FIRST`, `LAST`, `SUFFIX`, `MAIDEN`, `MARITAL`, `RACE`, `ETHNICITY`, `GENDER`, `BIRTHPLACE`, `ADDRESS`, `CITY`, `STATE`, `COUNTY`, `ZIP`, `LAT`, `LON`, `HEALTHCARE_EXPENSES`, `HEALTHCARE_COVERAGE` (`GENDER` maps to `sex` in the clean store; `Id` is mixed case).
+- `conditions.csv`: `START`, `STOP`, `PATIENT`, `ENCOUNTER`, `CODE`, `DESCRIPTION`.
+- `medications.csv`: `START`, `STOP`, `PATIENT`, `PAYER`, `ENCOUNTER`, `CODE`, `DESCRIPTION`, `BASE_COST`, `PAYER_COVERAGE`, `DISPENSES`, `TOTALCOST`, `REASONCODE`, `REASONDESCRIPTION`.
+- `observations.csv`: `DATE`, `PATIENT`, `ENCOUNTER`, `CODE`, `DESCRIPTION`, `VALUE`, `UNITS`, `TYPE` (`DATE` maps to `obs_date`, `UNITS` maps to `unit`, `VALUE` splits into `value_num`/`value_text`, `TYPE` indicates numeric vs text).
+
+`PATIENT` matches `patients.Id`. A missing required column stops the run with a clear message. All unlisted columns are dropped by the allowlist.
 
 ## Validation and normalization rules
 
@@ -62,11 +68,11 @@ README.md  AI_LOG.md  requirements.txt  .gitignore
 | Blank optional field (for example STOP) | Keep as NULL | - |
 | Impossible or unreadable date | Reject | `invalid_date` |
 | Date before birth or after the run date | Reject | `date_out_of_range` |
-| STOP earlier than START | Reject | `stop_before_start` |
+| STOP earlier than START | Keep row, set `stop_date` to NULL, flag in `run_report` (applies to conditions and medications) | `stop_before_start` |
 | Patient not in patients.csv | Reject | `unknown_patient` |
 | Unit that cannot be converted | Reject | `unknown_unit` |
 | Impossible lab value (HbA1c outside 2-25%) | Reject | `implausible_value` |
-| Record dated after death | Keep and flag | - |
+| Record dated after death | Keep and flag in `run_report` | `after_death` |
 
 - **Dates:** output is `YYYY-MM-DD`. For timestamps, use the calendar date as written. Never convert time zones.
 - **Drug names:** map each RxNorm code or description to generic ingredient name(s) by removing dose, form and brand text. Combination drugs keep every ingredient, so a metformin combination is still a metformin row. Report descriptions that could not be mapped.
