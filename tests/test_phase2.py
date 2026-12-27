@@ -92,4 +92,7 @@ def test_research_question_boundaries(tmp_path: Path, monkeypatch: pytest.Monkey
 
     # Minimum-count guard suppresses count 2 without leaking the number.
     guarded = get_research_question_result(out_dir)
-    assert guarded == {"status": "refused", "reason": REFUSAL_REASON}
+    assert guarded["status"] == "refused"
+    assert guarded["reason"] == REFUSAL_REASON
+    assert "count" not in guarded
+    assert guarded["date_shift_check"]["status"] == "not_run"

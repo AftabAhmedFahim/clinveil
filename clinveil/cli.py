@@ -10,6 +10,9 @@ from clinveil.queries import get_research_question_result
 from clinveil.report import format_run_summary
 from clinveil.store import run_pipeline
 
+SERVE_HOST = "127.0.0.1"
+SERVE_PORT = 8000
+
 
 def build_parser() -> argparse.ArgumentParser:
     """Create the top-level CLI argument parser."""
@@ -65,6 +68,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0
         print(result["reason"], file=sys.stderr)
         return 1
+
+    if args.command == "serve":
+        import uvicorn
+
+        from clinveil.api import create_app
+
+        uvicorn.run(create_app(args.out), host=SERVE_HOST, port=SERVE_PORT)
+        return 0
 
     print(f"Command '{args.command}' is not implemented yet.", file=sys.stderr)
     return 1
