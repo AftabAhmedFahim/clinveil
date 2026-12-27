@@ -34,4 +34,4 @@ Logins, cloud hosting, patient-level views, an in-app LLM and differencing defen
 
 ## AI Log
 
-Claude handled planning, reviews, `scripts/verify_answer.py` and the final fixes; Gemini in Antigravity wrote code, tests, UI, and docs. Fixed mistakes: rules that rejected rows with a bad `STOP`/`DEATHDATE`, a first leak check that skipped some text columns, and globulin values stored 10 times too small, found by the final review. Details: [AI_LOG.md](../AI_LOG.md).
+Gemini in Antigravity wrote the first version of the code, tests, dashboard and docs. Claude handled planning, reviews, `scripts/verify_answer.py`, the review fixes, the dashboard redesign and the logo. **Got wrong, then changed:** rules that rejected rows with a bad `STOP`/`DEATHDATE`, a first leak check that skipped some text columns, and globulin stored 10 times too small. **Rejected:** "correcting" other odd labs without evidence, and trends or scores the data cannot support. Details: [AI_LOG.md](../AI_LOG.md).
