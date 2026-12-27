@@ -2,7 +2,7 @@
 
 ClinVeil turns raw synthetic patient CSVs into a clean, de-identified DuckDB store and serves a count-only API and React dashboard.
 
-**Demo video:** LINK_HERE
+**Demo video:** [Watch on YouTube](https://youtu.be/6jEvayEfBqY)
 
 **Research question:** How many patients aged 18 or over when they started metformin, with type 2 diabetes, had at least one HbA1c above 5.7% after their first metformin date?
 **Answer on the Coherent Data Set:** **`66`** (the independent script `scripts/verify_answer.py` gives the same number).

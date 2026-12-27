@@ -49,7 +49,7 @@ The work finished earlier than planned.
 - [x] Written explanation of the multiple-query (differencing) risk
 - [x] At least three bad inputs, with the pipeline's response shown
 - [x] Setup instructions, one-page design, AI log
-- [ ] Demo
+- [x] Demo
 - [x] No data and no secrets in git
 - [x] GitHub repo is public before submitting
 
